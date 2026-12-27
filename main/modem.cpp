@@ -36,6 +36,7 @@ static const bool OLED = false;
 bool modemOn() { return s_run; }
 bool modemDuplex() { return s_run && s_c.rx != s_c.tx; }
 void modemInit() { nvs_handle_t h; size_t l = sizeof s_c; if (nvs_open(netNs(), NVS_READONLY, &h) == ESP_OK) { if (nvs_get_blob(h, "modem", &s_c, &l) != ESP_OK || l != sizeof s_c || s_c.ver != 1) s_c = DEF; if (USB && nvs_get_u8(h, "modemusb", &s_usb) != ESP_OK) s_usb = 0; if (NEXTION && nvs_get_u8(h, "nextion", &s_scr) != ESP_OK) s_scr = 0; nvs_close(h); } s_run = s_c.on; }
+ModemRf modemRf() { return { uint32_t(s_c.rx), uint32_t(s_c.tx), unsigned(s_c.cc) }; }
 // El .ini de fabrica con lo que cambia: seccion, clave y valor.
 const char* modemIni() {
 	if (!s_run) return "/data/MMDVM.ini";
