@@ -5,7 +5,7 @@ Radio digital de red en una placa ESP32-S3 de pocos euros, manejada desde el nav
 Se puede usar de dos maneras:
 
 - **Sin módem: radio de red.** Solo la placa. Escuchas y hablas en DMR, YSF, D-Star, M17, P25 y NXDN desde el navegador del móvil. No emite nada por radio ni necesita antena.
-- **Con un módem MMDVM: hotspot completo.** Añades un módem (por ejemplo, un HAT MMDVM de Raspberry Pi) y hablas con tu walkie, como en cualquier hotspot. La radio web sigue disponible. *Esta parte es experimental: falta probarla con un módem real.*
+- **Con un módem MMDVM: hotspot completo.** Añades un módem (por ejemplo, un HAT MMDVM de Raspberry Pi) y hablas con tu walkie, como en cualquier hotspot. La radio web sigue disponible. *Esta parte es experimental.*
 
 **[Instálalo desde el navegador](https://pyopower.github.io/mmdvmhost-esp32/)**: conectas la placa por USB, rellenas tus datos y listo.
 
@@ -54,7 +54,7 @@ Se puede usar de dos maneras:
 | Escuchar D-Star | Voz de reflectores REF reales decodificada |
 | Hablar en P25 y NXDN | Probado con los reflectores oficiales en local; **falta probarlo en una red real** |
 | Hablar en D-Star | Probado por DCS, XRF y REF en un reflector URF real; **falta probarlo en un reflector público** |
-| Módem MMDVM en DMR, YSF, D-Star, M17, P25 y NXDN | Probado con un módem simulado; **falta probarlo con uno real** |
+| Módem MMDVM en DMR, YSF, D-Star, M17, P25 y NXDN | DMR, YSF, D-Star y P25, probados por EA5SW con un módem real (MMDVM_HS por USB, placa N16R8); M17 y NXDN, solo con uno simulado |
 | POCSAG | Todavía sin red con la que unirlos |
 
 ## Qué placa sirve
@@ -65,7 +65,7 @@ Hace falta un **ESP32-S3 con PSRAM**. Fíjate en las letras del modelo: `N` es l
 |---|---|---|
 | **ESP32-S3 Super Mini** (chip ESP32-S3FH4R2) | ✅ **Recomendada** | Es la que usamos y en la que está probado todo |
 | Otras ESP32-S3 con **R2** (N4R2, N8R2, N16R2) | ✅ Debería | Mismo fichero que la Super Mini; sin probar |
-| ESP32-S3 con **R8** (N4R8, N8R8, N16R8) | ✅ Debería | Fichero propio, terminado en `-r8`; compila, pero sin probar en placa |
+| ESP32-S3 con **R8** (N4R8, N8R8, N16R8) | ✅ Sí | Fichero propio, terminado en `-r8`; probado por EA5SW en una N16R8 |
 | ESP32-S3 **sin R** (N4, N8, N16) | ❌ No | Sin PSRAM no hay memoria suficiente |
 | ESP32 clásico (WROOM, WROVER) | ❌ No | Otro chip y sin USB propio; no hay versión |
 | ESP32-S2, C3, C6, H2 | ❌ No | Un solo núcleo principal y poca memoria; algunos ni siquiera tienen WiFi |
@@ -105,7 +105,7 @@ No abras la placa a internet: está pensada para tu red de casa.
 
 ## Conectar un módem MMDVM
 
-> Experimental: la unión con las redes está probada con un módem simulado, no con uno real. Si lo pruebas, cuéntalo en Issues.
+> Experimental: probado con un módem real por USB en DMR, YSF, D-Star y P25. Por los pines, y en M17 y NXDN, solo con uno simulado. Si lo pruebas, cuéntalo en Issues.
 
 ### Conectar al arrancar
 
@@ -177,6 +177,7 @@ La parte de voz del navegador ya viene compilada. Para rehacerla, y para comprim
 ## Créditos
 
 - **Esteban, HP3ICC**: panel [MMDVMHost Dashboard](https://github.com/hp3icc/mmdvmhost-dashboard), incluido con su permiso, y el [MMDVMHost multimodo](https://gitlab.com/hp3icc/MMDVMHost) del que parte este proyecto. También la idea de los DNS de reserva.
+- **José, EA5SW**: módem por USB, configuración por UART, redes fijas al arrancar y dos redes P25, y las primeras pruebas con un módem real.
 - **Jonathan Naylor, G4KLX**, y colaboradores: [MMDVMHost](https://github.com/g4klx/MMDVMHost). Cada fichero conserva sus autores.
 - **arancormonk** y los autores de mbelib: [mbelib-neo](https://github.com/arancormonk/mbelib-neo).
 - **David Rowe** y colaboradores: [Codec 2](https://github.com/drowe67/codec2).
