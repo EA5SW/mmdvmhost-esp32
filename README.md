@@ -105,7 +105,7 @@ No abras la placa a internet: está pensada para tu red de casa.
 
 ## Copia de la configuración
 
-En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web ni un certificado propio.
+En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web, un certificado propio ni los mensajes del busca (al cargar se conservan los de la placa). En una placa nueva hay que pasar antes por el asistente.
 
 ## Conectar un módem MMDVM
 
