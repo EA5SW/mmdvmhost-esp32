@@ -10,3 +10,4 @@ bool netAuth(httpd_req_t* r);              // false = ya ha respondido 401/403
 bool netUp(); bool netConfigured();
 void netRegister(httpd_handle_t h);
 void netDns();      // antes de resolver un nombre: DNS de reserva
+void backupRegister(httpd_handle_t h);      // copia de la configuracion (backup.cpp)
