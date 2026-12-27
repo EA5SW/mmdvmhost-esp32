@@ -21,8 +21,11 @@ static void usbEvents(void*) {
 	for (;;) { uint32_t flags; usb_host_lib_handle_events(portMAX_DELAY, &flags); if (flags & USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS) usb_host_device_free_all(); }
 }
 
+// Si la cola se llena se ha perdido parte de una trama: no se sigue con lo que quede. Las lecturas dan error y, al no
+// haber respuesta del modem, CModem lo cierra y lo vuelve a abrir (con la cola vacia).
 static bool onData(const uint8_t* data, size_t len, void*) {
-	if (xStreamBufferSend(s_rx, data, len, 0) != len) LogWarning("USB: se llena la cola del modem");
+	if (s_gone) return true;
+	if (xStreamBufferSend(s_rx, data, len, 0) != len) { s_gone = true; LogWarning("USB: se llena la cola del modem, se reabre"); }
 	return true;
 }
 
