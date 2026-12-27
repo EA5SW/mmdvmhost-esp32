@@ -103,6 +103,10 @@ No abras la placa a internet: está pensada para tu red de casa.
 
 **Indicativos y nombres:** en DMR, P25 y NXDN, si una estación no manda su nombre, la placa pregunta por su ID a [radioid.net](https://radioid.net) y lo recuerda. Solo envía ese número. Se puede desactivar en Ajustes.
 
+## Copia de la configuración
+
+En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web ni un certificado propio.
+
 ## Conectar un módem MMDVM
 
 > Experimental: probado con un módem real por USB en DMR, YSF, D-Star y P25. Por los pines, y en M17 y NXDN, solo con uno simulado. Si lo pruebas, cuéntalo en Issues.
