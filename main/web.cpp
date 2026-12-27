@@ -2,6 +2,7 @@
 #include "port.h"
 #include "net.h"
 #include "modem.h"
+#include "oled.h"
 #include "names.h"
 #include "dapnet.h"
 #include "busca.h"
@@ -82,11 +83,11 @@ static esp_err_t update(httpd_req_t* r) {
 static void routes(httpd_handle_t h) {
 	const httpd_uri_t u[] = { {"/panel", HTTP_GET, root, nullptr}, {"/api.php", HTTP_GET, stat, nullptr}, {"/live/stream", HTTP_GET, stream, nullptr}, {"/api/sys", HTTP_GET, sys, nullptr}, {"/api/log", HTTP_GET, logs, nullptr}, {"/api/update", HTTP_POST, update, nullptr} };
 	for (auto& x : u) httpd_register_uri_handler(h, &x);
-	listenStart(h); namesRegister(h); dapnetRegister(h); buscaRegister(h); tlsRegister(h); netRegister(h); modemRegister(h);
+	listenStart(h); namesRegister(h); dapnetRegister(h); buscaRegister(h); tlsRegister(h); netRegister(h); modemRegister(h); oledRegister(h);
 }
 void webStart() {
 	temperature_sensor_config_t tc = TEMPERATURE_SENSOR_CONFIG_DEFAULT(10, 80); if (temperature_sensor_install(&tc, &s_ts) == ESP_OK) temperature_sensor_enable(s_ts);
-	httpd_handle_t h; httpd_config_t c = HTTPD_DEFAULT_CONFIG(); c.stack_size = 6144; c.lru_purge_enable = true; c.max_open_sockets = 7; c.max_uri_handlers = 48; c.core_id = 0; c.send_wait_timeout = 3;
+	httpd_handle_t h; httpd_config_t c = HTTPD_DEFAULT_CONFIG(); c.stack_size = 6144; c.lru_purge_enable = true; c.max_open_sockets = 7; c.max_uri_handlers = 52; c.core_id = 0; c.send_wait_timeout = 3;
 	s_vm = xSemaphoreCreateMutex(); if (httpd_start(&h, &c) != ESP_OK) return;
 	listenInit(); namesInit(); stationNames(nameGet); dapnetInit(); buscaInit(); routes(h);
 	// Aparte: crear el certificado pide mucha mas pila que la del arranque.

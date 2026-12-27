@@ -1,0 +1,52 @@
+# Compila las 16 variantes y las publica en una version (release) de este repositorio.
+# Se lanza a mano (Actions, Firmware, Run workflow) o al subir una etiqueta que empiece por "fw-".
+name: Firmware
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Nombre de la version
+        required: true
+        default: fw-1
+  push:
+    tags: ['fw-*']
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        r: ['', r8]
+        usb: ['', usb]
+        oled: ['', oled]
+        nextion: ['', nextion]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        id: c
+        run: |
+          ./compilar.sh ${{ matrix.r }} ${{ matrix.usb }} ${{ matrix.oled }} ${{ matrix.nextion }}
+          v="${{ matrix.r && '-r8' || '' }}${{ matrix.usb && '-usb' || '' }}${{ matrix.oled && '-oled' || '' }}${{ matrix.nextion && '-nextion' || '' }}"
+          mkdir firmware
+          cp "build$v/mmdvmhost-esp32.bin" "firmware/mmdvmhost-esp32$v.bin"
+          cp "build$v/mmdvmhost-esp32$v-completo.bin" firmware/
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware${{ steps.c.outputs.v }}
+          path: firmware/*.bin
+  publicar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: firmware
+          merge-multiple: true
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version || github.ref_name }}
+        run: gh release create "$TAG" firmware/*.bin -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "r8 = placas R8 (N16R8...); sin r8 = Super Mini y demas R2. usb, oled y nextion = lo que incluye. -completo.bin se graba por USB desde 0x0; el otro, desde Ajustes."

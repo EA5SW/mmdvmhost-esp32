@@ -5,6 +5,7 @@
 #include "ModemSerialPort.h"
 #include "Log.h"
 #include "port.h"
+#include "sdkconfig.h"
 #include "esp_timer.h"
 #include <cstring>
 #include <atomic>
@@ -72,10 +73,12 @@ CDisplay* CDisplay::createDisplay(const CConf& c, CModem* modem) {
 	{ std::lock_guard<std::mutex> l(s_m); cp(s_st.call, sizeof s_st.call, c.getCallsign().c_str()); s_st.id = c.getDMRId(); s_st.rx = c.getRXFrequency(); s_st.tx = c.getTXFrequency(); s_st.duplex = c.getDuplex(); s_st.sfr = c.getDMRSFR();
 	  s_st.dstar = c.getDStarEnabled(); s_st.dmr = c.getDMREnabled(); s_st.ysf = c.getFusionEnabled(); s_st.p25 = c.getP25Enabled(); s_st.nxdn = c.getNXDNEnabled(); s_st.m17 = c.getM17Enabled(); s_ver++; }
 	CWebDisplay* d = new CWebDisplay; d->open();
+#if CONFIG_MMDVM_NEXTION
 	if (c.getNextionPort() == "modem") {
 		CDisplay* n = new CNextion(c.getCallsign(), c.getDMRId(), new IModemSerialPort(modem), c.getNextionBrightness(), c.getNextionDisplayClock(), c.getNextionUTC(), c.getNextionIdleBrightness(), c.getNextionScreenLayout(), c.getTXFrequency(), c.getRXFrequency(), false);
 		if (n->open()) { d->scr = n; LogMessage("Pantalla Nextion en el modem, diseno %u", c.getNextionScreenLayout()); }
 	}
+#endif
 	return d; }
 void stationNames(StationNames f) { s_names = f; }
 Station stationGet() { std::lock_guard<std::mutex> l(s_m); return s_st; }

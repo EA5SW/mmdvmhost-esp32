@@ -131,6 +131,14 @@ Vale para módems con USB propio (CDC-ACM) o con conversor CH340, CP210x o FTDI.
 
 En **Ajustes, Módem de radio**, elige el diseño que lleve la pantalla (ON7LDS, L3 o L3 HS). El firmware del módem tiene que admitir pantalla (`SERIAL_REPEATER`), a 9600 baudios, o 115200 en L3 HS. En DMR, P25 y NXDN la placa pone el indicativo (y en DMR el nombre) preguntando a radioid.net; la primera vez que oye un ID tarda un momento. No hay NextionDriver: el resto de datos que ese programa añade no salen.
 
+El firmware con Nextion se compila con `nextion` (ver Compilar).
+
+### Pantalla OLED
+
+Con `oled` en la compilación, la placa maneja una OLED de 128x64 por I2C: **tipo 3** (SSD1306) o **tipo 6** (SH1106). Va a la placa, no al módem: VCC a 3V3, GND, SDA (GPIO 8 de fábrica) y SCL (GPIO 9). El tipo, los pines y el giro se eligen en **Ajustes, Pantalla OLED**. Enseña quién habla y, en reposo, indicativo, redes conectadas y dirección IP. Funciona con y sin módem.
+
+> Experimental: sin probar todavía con una pantalla real.
+
 ### Por los pines
 
 Son tres cables de señal y la alimentación. TX va siempre con RX, cruzados:
@@ -178,6 +186,12 @@ Solo hace falta Docker:
 ```
 ./compilar.sh       # Super Mini y demás placas R2
 ./compilar.sh r8    # placas R8
+```
+
+Detrás se añade lo que se quiera incluir: `usb` (módem por USB), `oled` (pantalla OLED) y `nextion` (Nextion en el módem). Por ejemplo, `./compilar.sh r8 usb oled`. `./compilar-todo.sh` hace las 16 combinaciones y las deja en `firmware/`. En GitHub, **Actions, Firmware, Run workflow** hace lo mismo y las publica en Releases.
+
+```
+./compilar-todo.sh
 ```
 
 La parte de voz del navegador ya viene compilada. Para rehacerla, y para comprimir las páginas de `web/` si las cambias: `web/compilar.sh`.
