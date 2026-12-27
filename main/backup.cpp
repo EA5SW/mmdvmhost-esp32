@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copia de la configuracion: descargarla a un fichero y volver a cargarla. Lleva todo lo guardado en NVS (con las claves de
-// la WiFi y de las redes tal cual) menos la clave de la web, para que un fichero ajeno o viejo no te deje fuera.
+// la WiFi y de las redes tal cual) menos la clave de la web, para que un fichero ajeno o viejo no te deje fuera, y los
+// mensajes del busca, que no son ajustes: al cargar se quedan los que tenga la placa.
 #include "net.h"
 #include "cJSON.h"
 #include "esp_heap_caps.h"
@@ -15,6 +16,7 @@
 
 static const size_t MAXFILE = 48 * 1024, MAXVAL = 4000;
 static bool own(const char* k) { return !strcmp(k, "appw") || !strcmp(k, "own"); }      // son de cada placa
+static bool msgs(const char* k) { return !strcmp(k, "buscamsg"); }      // mensajes privados, no ajustes
 
 static esp_err_t get(httpd_req_t* r) {
 	if (!netAuth(r)) return ESP_OK;
@@ -22,7 +24,7 @@ static esp_err_t get(httpd_req_t* r) {
 	cJSON* j = cJSON_CreateObject(); cJSON_AddNumberToObject(j, "mmdvm-config", 1); cJSON* a = cJSON_AddArrayToObject(j, "ajustes");
 	std::vector<uint8_t> v(MAXVAL), t(MAXVAL * 4 / 3 + 8); nvs_iterator_t it = nullptr; bool ok = true;
 	for (esp_err_t e = nvs_entry_find(NVS_DEFAULT_PART_NAME, netNs(), NVS_TYPE_ANY, &it); e == ESP_OK; e = nvs_entry_next(&it)) {
-		nvs_entry_info_t i; nvs_entry_info(it, &i); if (own(i.key)) continue;
+		nvs_entry_info_t i; nvs_entry_info(it, &i); if (own(i.key) || msgs(i.key)) continue;
 		cJSON* o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "k", i.key); size_t l = MAXVAL; uint8_t b = 0; int32_t s = 0; uint32_t u = 0; const char* ty = nullptr;
 		if (i.type == NVS_TYPE_U8 && nvs_get_u8(h, i.key, &b) == ESP_OK) { ty = "u8"; cJSON_AddNumberToObject(o, "v", b); }
 		else if (i.type == NVS_TYPE_I32 && nvs_get_i32(h, i.key, &s) == ESP_OK) { ty = "i32"; cJSON_AddNumberToObject(o, "v", s); }
@@ -42,6 +44,7 @@ static esp_err_t get(httpd_req_t* r) {
 static bool entry(const cJSON* o, nvs_handle_t h) {
 	const char *k = cJSON_GetStringValue(cJSON_GetObjectItem(o, "k")), *t = cJSON_GetStringValue(cJSON_GetObjectItem(o, "t")); const cJSON* v = cJSON_GetObjectItem(o, "v");
 	if (!k || !*k || strlen(k) > 15 || !t || !v || own(k)) return false;
+	if (msgs(k)) return true;      // las copias anteriores los traian: se saltan
 	const char* s = cJSON_GetStringValue(v); const double d = cJSON_IsNumber(v) ? v->valuedouble : 0;
 	if (!strcmp(t, "u8")) return cJSON_IsNumber(v) && d >= 0 && d <= 255 && (!h || nvs_set_u8(h, k, uint8_t(d)) == ESP_OK);
 	if (!strcmp(t, "i32")) return cJSON_IsNumber(v) && d >= INT32_MIN && d <= INT32_MAX && (!h || nvs_set_i32(h, k, int32_t(d)) == ESP_OK);
@@ -54,6 +57,8 @@ static bool entry(const cJSON* o, nvs_handle_t h) {
 
 static esp_err_t set(httpd_req_t* r) {
 	if (!netAuth(r)) return ESP_OK;
+	// Sin clave propia, la WiFi del fichero daria la placa por configurada con una clave que nadie ha visto.
+	if (!netOwned()) return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "Pon antes la clave de la placa en el asistente");
 	const size_t len = r->content_len; if (!len || len > MAXFILE) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Ese fichero no es una copia de la configuracion");
 	char* b = (char*)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM); if (!b) return httpd_resp_send_500(r);
 	for (size_t n = 0; n < len;) { int k = httpd_req_recv(r, b + n, len - n); if (k <= 0) { free(b); return ESP_FAIL; } n += k; }
@@ -65,7 +70,7 @@ static esp_err_t set(httpd_req_t* r) {
 	nvs_handle_t h; ok = nvs_open(netNs(), NVS_READWRITE, &h) == ESP_OK;
 	if (ok) {      // fuera lo que habia (menos lo propio de la placa) y dentro lo del fichero
 		std::vector<std::string> old; nvs_iterator_t it = nullptr;
-		for (esp_err_t e = nvs_entry_find(NVS_DEFAULT_PART_NAME, netNs(), NVS_TYPE_ANY, &it); e == ESP_OK; e = nvs_entry_next(&it)) { nvs_entry_info_t i; nvs_entry_info(it, &i); if (!own(i.key)) old.push_back(i.key); }
+		for (esp_err_t e = nvs_entry_find(NVS_DEFAULT_PART_NAME, netNs(), NVS_TYPE_ANY, &it); e == ESP_OK; e = nvs_entry_next(&it)) { nvs_entry_info_t i; nvs_entry_info(it, &i); if (!own(i.key) && !msgs(i.key)) old.push_back(i.key); }
 		nvs_release_iterator(it);
 		for (auto& k : old) ok = nvs_erase_key(h, k.c_str()) == ESP_OK && ok;
 		cJSON_ArrayForEach(o, a) ok = entry(o, h) && ok;
