@@ -119,6 +119,10 @@ Vale para módems con USB propio (CDC-ACM) o con conversor CH340, CP210x o FTDI.
 - En una placa con **dos USB**, el módem va en el nativo (suele poner «USB» u «OTG»). El otro («UART» o «COM») sirve para grabar, ver la consola y configurar por cable.
 - En una placa con un solo USB, ese puerto deja de servir de consola y de configuración por cable. Para grabarla, enchúfala al ordenador manteniendo BOOT pulsado. Para volver a los pines, desmarca la casilla en la web.
 
+### Copia de la configuración
+
+En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web ni un certificado propio.
+
 ### Conectar al arrancar
 
 Con módem, cada red de Ajustes tiene la casilla «Conectar al arrancar» (marcada de fábrica solo en las DMR). En P25 puede haber dos a la vez; en NXDN, YSF, D-Star y M17, una por modo. Caben cuatro redes fijas, además de la elegida en la web; en DMR hace falta además elegir «En el walkie».
