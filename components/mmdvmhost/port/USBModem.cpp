@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Módem MMDVM por USB: la placa hace de host. Vale para CDC-ACM (STM32 con USB propio, Arduino Due)
 // y para los conversores CH340, CP210x y FTDI. El puerto USB deja de servir de consola.
+#include "sdkconfig.h"
+#if CONFIG_MMDVM_USB_MODEM
 #include "USBModem.h"
 #include "Log.h"
 #include "esp_intr_alloc.h"
@@ -97,3 +99,4 @@ void usbModemClose() {
 	if (s_dev) cdc_acm_host_close(s_dev);
 	s_dev = nullptr;
 }
+#endif

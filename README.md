@@ -5,7 +5,7 @@ Radio digital de red en una placa ESP32-S3 de pocos euros, manejada desde el nav
 Se puede usar de dos maneras:
 
 - **Sin módem: radio de red.** Solo la placa. Escuchas y hablas en DMR, YSF, D-Star, M17, P25 y NXDN desde el navegador del móvil. No emite nada por radio ni necesita antena.
-- **Con un módem MMDVM: hotspot completo.** Añades un módem (por ejemplo, un HAT MMDVM de Raspberry Pi) y hablas con tu walkie, como en cualquier hotspot. La radio web sigue disponible. *Esta parte es experimental: falta probarla con un módem real.*
+- **Con un módem MMDVM: hotspot completo.** Añades un módem (por ejemplo, un HAT MMDVM de Raspberry Pi) y hablas con tu walkie, como en cualquier hotspot. La radio web sigue disponible. *Esta parte es experimental.*
 
 **[Instálalo desde el navegador](https://pyopower.github.io/mmdvmhost-esp32/)**: conectas la placa por USB, rellenas tus datos y listo.
 
@@ -54,7 +54,7 @@ Se puede usar de dos maneras:
 | Escuchar D-Star | Voz de reflectores REF reales decodificada |
 | Hablar en P25 y NXDN | Probado con los reflectores oficiales en local; **falta probarlo en una red real** |
 | Hablar en D-Star | Probado por DCS, XRF y REF en un reflector URF real; **falta probarlo en un reflector público** |
-| Módem MMDVM en DMR, YSF, D-Star, M17, P25 y NXDN | Probado con un módem simulado; **falta probarlo con uno real** |
+| Módem MMDVM en DMR, YSF, D-Star, M17, P25 y NXDN | DMR, YSF, D-Star y P25, probados por EA5SW con un módem real (MMDVM_HS por USB, placa N16R8); M17 y NXDN, solo con uno simulado |
 | POCSAG | Todavía sin red con la que unirlos |
 
 ## Qué placa sirve
@@ -65,7 +65,7 @@ Hace falta un **ESP32-S3 con PSRAM**. Fíjate en las letras del modelo: `N` es l
 |---|---|---|
 | **ESP32-S3 Super Mini** (chip ESP32-S3FH4R2) | ✅ **Recomendada** | Es la que usamos y en la que está probado todo |
 | Otras ESP32-S3 con **R2** (N4R2, N8R2, N16R2) | ✅ Debería | Mismo fichero que la Super Mini; sin probar |
-| ESP32-S3 con **R8** (N4R8, N8R8, N16R8) | ✅ Debería | Fichero propio, terminado en `-r8`; compila, pero sin probar en placa |
+| ESP32-S3 con **R8** (N4R8, N8R8, N16R8) | ✅ Sí | Fichero propio, terminado en `-r8`; probado por EA5SW en una N16R8 |
 | ESP32-S3 **sin R** (N4, N8, N16) | ❌ No | Sin PSRAM no hay memoria suficiente |
 | ESP32 clásico (WROOM, WROVER) | ❌ No | Otro chip y sin USB propio; no hay versión |
 | ESP32-S2, C3, C6, H2 | ❌ No | Un solo núcleo principal y poca memoria; algunos ni siquiera tienen WiFi |
@@ -103,15 +103,23 @@ No abras la placa a internet: está pensada para tu red de casa.
 
 **Indicativos y nombres:** en DMR, P25 y NXDN, si una estación no manda su nombre, la placa pregunta por su ID a [radioid.net](https://radioid.net) y lo recuerda. Solo envía ese número. Se puede desactivar en Ajustes.
 
+## Copia de la configuración
+
+En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web ni un certificado propio.
+
 ## Conectar un módem MMDVM
 
-> Experimental: la unión con las redes está probada con un módem simulado, no con uno real. Si lo pruebas, cuéntalo en Issues.
+> Experimental: probado con un módem real por USB en DMR, YSF, D-Star y P25. Por los pines, y en M17 y NXDN, solo con uno simulado. Si lo pruebas, cuéntalo en Issues.
+
+### Conectar al arrancar
+
+Con módem, cada red de Ajustes tiene la casilla «Conectar al arrancar» (marcada de fábrica solo en las DMR). En P25 puede haber dos a la vez; en NXDN, YSF, D-Star y M17, una por modo. Caben cuatro redes fijas, además de la elegida en la web; en DMR hace falta además elegir «En el walkie».
 
 El módem se puede conectar por los pines o por USB.
 
 ### Por USB
 
-> Experimental: compila, pero no está probado con un módem real.
+> Experimental. El firmware publicado no lo trae: se compila con `./compilar.sh usb` (o `./compilar.sh r8 usb`), y entonces no se actualiza solo.
 
 Vale para módems con USB propio (CDC-ACM) o con conversor CH340, CP210x o FTDI. En **Ajustes, Módem de radio**, marca «El módem va por USB».
 
@@ -119,21 +127,13 @@ Vale para módems con USB propio (CDC-ACM) o con conversor CH340, CP210x o FTDI.
 - En una placa con **dos USB**, el módem va en el nativo (suele poner «USB» u «OTG»). El otro («UART» o «COM») sirve para grabar, ver la consola y configurar por cable.
 - En una placa con un solo USB, ese puerto deja de servir de consola y de configuración por cable. Para grabarla, enchúfala al ordenador manteniendo BOOT pulsado. Para volver a los pines, desmarca la casilla en la web.
 
-### Copia de la configuración
-
-En **Ajustes, Sistema** se puede descargar la configuración a un fichero y volver a cargarla. Lleva las claves de la WiFi y de las redes sin cifrar. No incluye la clave de la web ni un certificado propio.
-
-### Conectar al arrancar
-
-Con módem, cada red de Ajustes tiene la casilla «Conectar al arrancar» (marcada de fábrica solo en las DMR). En P25 puede haber dos a la vez; en NXDN, YSF, D-Star y M17, una por modo. Caben cuatro redes fijas, además de la elegida en la web; en DMR hace falta además elegir «En el walkie».
-
 ### Pantalla Nextion en el módem
 
 En **Ajustes, Módem de radio**, elige el diseño que lleve la pantalla (ON7LDS, L3 o L3 HS). El firmware del módem tiene que admitir pantalla (`SERIAL_REPEATER`), a 9600 baudios, o 115200 en L3 HS. En DMR, P25 y NXDN la placa pone el indicativo (y en DMR el nombre) preguntando a radioid.net; la primera vez que oye un ID tarda un momento. No hay NextionDriver: el resto de datos que ese programa añade no salen.
 
 ### Por los pines
 
-Son tres cables de señal (TX, RX y GND) y la alimentación. TX va siempre con RX, cruzados:
+Son tres cables de señal y la alimentación. TX va siempre con RX, cruzados:
 
 | ESP32-S3 | Módem MMDVM | En un HAT de Raspberry Pi (conector de 40 pines) |
 |---|---|---|
@@ -185,6 +185,7 @@ La parte de voz del navegador ya viene compilada. Para rehacerla, y para comprim
 ## Créditos
 
 - **Esteban, HP3ICC**: panel [MMDVMHost Dashboard](https://github.com/hp3icc/mmdvmhost-dashboard), incluido con su permiso, y el [MMDVMHost multimodo](https://gitlab.com/hp3icc/MMDVMHost) del que parte este proyecto. También la idea de los DNS de reserva.
+- **José, EA5SW**: módem por USB, configuración por UART, redes fijas al arrancar y dos redes P25, y las primeras pruebas con un módem real.
 - **Jonathan Naylor, G4KLX**, y colaboradores: [MMDVMHost](https://github.com/g4klx/MMDVMHost). Cada fichero conserva sus autores.
 - **arancormonk** y los autores de mbelib: [mbelib-neo](https://github.com/arancormonk/mbelib-neo).
 - **David Rowe** y colaboradores: [Codec 2](https://github.com/drowe67/codec2).
