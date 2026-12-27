@@ -362,7 +362,9 @@ struct Session {
 		else if (l >= 5 && !memcmp(b, "MSTCL", 5)) { step = 0; stop(); lastTx = ms(); }
 		else if (l >= 6 && !memcmp(b, "RPTACK", 6)) {      // urfd confirma sin repetir el ID
 			if (step == 1) { if (l < 10) return; uint8_t t[4 + 64]; size_t p = strlen(n.pass); memcpy(t, b + 6, 4); memcpy(t + 4, n.pass, p); memcpy(o, "RPTK", 4); id4(o + 4); mbedtls_sha256(t, 4 + p, o + 8, 0); step = 2; tx(o, 40); }
-			else if (step == 2) { char c[310]; memset(c, 0, sizeof c); memcpy(c, "RPTC", 4); id4((uint8_t*)c + 4); snprintf(c + 8, sizeof c - 8, "%-8.8s%09u%09u%02u%02u%8.8s%9.9s%03d%-20.20s%-19.19s%c%-124.124s%-40.40s%-40.40s", n.call, 433000000u, 433000000u, 1u, 1u, "0.000000", "00.000000", 0, "", "Escucha", '4', "", "20250828", "MMDVM_MMDVM_HS_Hat"); step = 3; tx(c, 302); }
+			else if (step == 2) {      // con modem, los datos de la radio; sin el, solo se escucha
+				const bool radio = modemOn(), dup = modemDuplex(); const ModemRf m = radio ? modemRf() : ModemRf{433000000u, 433000000u, 1u};
+				char c[310]; memset(c, 0, sizeof c); memcpy(c, "RPTC", 4); id4((uint8_t*)c + 4); snprintf(c + 8, sizeof c - 8, "%-8.8s%09u%09u%02u%02u%8.8s%9.9s%03d%-20.20s%-19.19s%c%-124.124s%-40.40s%-40.40s", n.call, unsigned(m.rx), unsigned(m.tx), 1u, m.cc, "0.000000", "00.000000", 0, "", radio ? "MMDVM ESP32" : "Escucha", dup ? '3' : '4', "", "20250828", dup ? "MMDVM_MMDVM_HS_Dual_Hat" : "MMDVM_MMDVM_HS_Hat"); step = 3; tx(c, 302); }
 			else if (step == 3) { if (n.opt[0]) { memcpy(o, "RPTO", 4); id4(o + 4); size_t p = strlen(n.opt); memcpy(o + 8, n.opt, p); step = 4; tx(o, 8 + p); } else { step = 5; up(); } }
 			else if (step == 4) { step = 5; up(); }
 		}
