@@ -188,7 +188,7 @@ Solo hace falta Docker:
 ./compilar.sh r8    # placas R8
 ```
 
-Detrás se añade lo que se quiera incluir: `usb` (módem por USB), `oled` (pantalla OLED) y `nextion` (Nextion en el módem). Por ejemplo, `./compilar.sh r8 usb oled`. `./compilar-todo.sh` hace las 16 combinaciones y las deja en `firmware/`. En GitHub, **Actions, Firmware, Run workflow** hace lo mismo y las publica en Releases.
+Detrás se añade lo que se quiera incluir: `usb` (módem por USB), `oled` (pantalla OLED) y `nextion` (Nextion en el módem). Por ejemplo, `./compilar.sh r8 usb oled`. `./compilar-todo.sh` hace las 16 combinaciones y las deja en `firmware/`. En GitHub, al crear una etiqueta que empiece por `fw-` (Releases, Draft a new release) las compila y las publica allí.
 
 ```
 ./compilar-todo.sh

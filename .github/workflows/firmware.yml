@@ -1,5 +1,5 @@
 # Compila las 16 variantes y las publica en una version (release) de este repositorio.
-# Se lanza a mano (Actions, Firmware, Run workflow) o al subir una etiqueta que empiece por "fw-".
+# Se lanza al crear una etiqueta que empiece por "fw-" (por ejemplo, desde Releases con destino en esta rama).
 name: Firmware
 on:
   workflow_dispatch:
@@ -49,4 +49,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.version || github.ref_name }}
-        run: gh release create "$TAG" firmware/*.bin -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "r8 = placas R8 (N16R8...); sin r8 = Super Mini y demas R2. usb, oled y nextion = lo que incluye. -completo.bin se graba por USB desde 0x0; el otro, desde Ajustes."
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "r8 = placas R8 (N16R8...); sin r8 = Super Mini y demas R2. usb, oled y nextion = lo que incluye. -completo.bin se graba por USB desde 0x0; el otro, desde Ajustes."
+          gh release upload "$TAG" firmware/*.bin -R "$GITHUB_REPOSITORY" --clobber
