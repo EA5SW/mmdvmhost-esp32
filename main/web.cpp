@@ -31,7 +31,7 @@ static std::string state() {
 	o += ",\"rx\":" + std::to_string(s.rx) + ",\"tx\":" + std::to_string(s.tx) + ",\"modes\":{\"D-Star\":" + b(s.dstar) + ",\"DMR\":" + b(s.dmr) + ",\"YSF\":" + b(s.ysf) + ",\"P25\":" + b(s.p25) + ",\"NXDN\":" + b(s.nxdn) + ",\"M17\":" + b(s.m17) + ",\"POCSAG\":" + b(dapnetOn() || buscaRev() >= 0) + "},\"duplex\":" + b(s.duplex) + ",\"sfr\":" + b(s.sfr) + ",\"control\":false,\"temp\":";
 	if (s_ts && temperature_sensor_get_celsius(s_ts, &t) == ESP_OK) { snprintf(n, sizeof n, "%.0f", t); o += n; } else o += "null";
 	{ std::string c; unsigned k = listenLink(c); o += "},\"link\":{\"state\":" + std::to_string(k) + ",\"name\":"; js(o, c.c_str()); }
-	o += "},\"mode\":\"Idle\",\"source\":\"esp32\",\"names\":{\"dmr\":1,\"nxdn\":1},\"heard\":["; bool f = true;
+	o += "},\"links\":"; js(o, listenLinks().c_str()); o += ",\"mode\":\"Idle\",\"source\":\"esp32\",\"names\":{\"dmr\":1,\"nxdn\":1},\"heard\":["; bool f = true;
 	activitySnapshot([&](const Activity& a) {
 		if (!f) o += ','; f = false; o += "{\"time\":" + std::to_string((long long)now - up + a.startS) + ",\"mode\":"; js(o, a.mode); if (a.slot) o += ",\"slot\":\"" + std::to_string(a.slot) + "\"";
 		o += a.origin[0] == 'R' ? ",\"src\":\"RF\"" : ",\"src\":\"RED\""; std::string call, name; bool known = !a.ta[0] && nameGet(a.src, !strcmp(a.mode, "NXDN"), call, name);      // con Talker Alias no se pregunta
@@ -86,7 +86,7 @@ static void routes(httpd_handle_t h) {
 }
 void webStart() {
 	temperature_sensor_config_t tc = TEMPERATURE_SENSOR_CONFIG_DEFAULT(10, 80); if (temperature_sensor_install(&tc, &s_ts) == ESP_OK) temperature_sensor_enable(s_ts);
-	httpd_handle_t h; httpd_config_t c = HTTPD_DEFAULT_CONFIG(); c.stack_size = 6144; c.lru_purge_enable = true; c.max_open_sockets = 7; c.max_uri_handlers = 44; c.core_id = 0; c.send_wait_timeout = 3;
+	httpd_handle_t h; httpd_config_t c = HTTPD_DEFAULT_CONFIG(); c.stack_size = 6144; c.lru_purge_enable = true; c.max_open_sockets = 7; c.max_uri_handlers = 48; c.core_id = 0; c.send_wait_timeout = 3;
 	s_vm = xSemaphoreCreateMutex(); if (httpd_start(&h, &c) != ESP_OK) return;
 	listenInit(); namesInit(); dapnetInit(); buscaInit(); routes(h);
 	// Aparte: crear el certificado pide mucha mas pila que la del arranque.

@@ -594,7 +594,15 @@ static esp_err_t netsSet(httpd_req_t* r) {
 	bool st = ok && save(); xSemaphoreGive(s_m); cJSON_Delete(j); if (!ok) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Datos no validos"); if (!st) return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "Fallo interno de la placa; prueba otra vez"); s_gen++; httpd_resp_sendstr(r, "ok"); if (nx && modemOn()) { vTaskDelay(pdMS_TO_TICKS(500)); esp_restart(); } return ESP_OK;      // MMDVMHost lee el ID al arrancar
 }
 unsigned listenLink(std::string& name) { name.clear(); xSemaphoreTake(s_m, portMAX_DELAY); if (const Net* w = webNet(); w && w->kind) { name = w->name; std::string tg = std::to_string(sayTg(*w)); if (tg != "0" && name.find(tg) == std::string::npos) name += " TG " + tg; } xSemaphoreGive(s_m); return linkNow(); }
-unsigned listenLinkVer() { return s_gen * 4 + linkNow(); }
+// Todas las redes conectadas ahora (la de la web y las fijas), separadas por |, cada una con su modo si el nombre no lo lleva.
+std::string listenLinks() {
+	static const char* const M[] = { "", "M17", "YSF", "DMR", "DMR", "P25", "NXDN", "D-Star" }; std::string o;
+	auto add = [&](const Net& n) { std::string s = n.name; const char* m = n.kind < 8 ? M[n.kind] : ""; if (s.find(m) == std::string::npos) s = std::string(m) + " " + s; if (!o.empty()) o += " | "; o += s; };
+	xSemaphoreTake(s_m, portMAX_DELAY); const Net* w = webNet(); if (w && w->kind && linkNow() == 2) add(*w);
+	for (int i = 0; i < NETS; i++) if (i != s_cfg->cur && s_cfg->n[i].kind && s_rl[i] == 2) add(s_cfg->n[i]);
+	xSemaphoreGive(s_m); return o;
+}
+unsigned listenLinkVer() { unsigned v = 0; for (int i = 0; i < NETS; i++) v = v * 31 + s_rl[i]; return v * 64 + s_gen * 4 + linkNow(); }
 uint32_t listenNxdn() { return s_nxid; }
 bool listenSaved(const char* h, uint16_t p) { xSemaphoreTake(s_m, portMAX_DELAY); bool y = false; for (int i = 0; i < NETS; i++) y |= s_cfg->n[i].kind == YSFK && s_cfg->n[i].port == p && !strcasecmp(s_cfg->n[i].host, h); xSemaphoreGive(s_m); return y; }
 bool listenYsf(std::string& h, uint16_t& p, std::string& name) { xSemaphoreTake(s_m, portMAX_DELAY); Net* w = webNet(); bool y = w && w->kind == YSFK; if (y) { h = w->host; p = w->port; name = !strncmp(w->name, "YSF ", 4) ? w->name + 4 : w->name; } xSemaphoreGive(s_m); return y; }
