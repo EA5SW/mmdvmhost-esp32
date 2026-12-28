@@ -370,11 +370,13 @@ struct Session {
 			else if (step == 4) { step = 5; up(); }
 		}
 		else if (l >= 53 && !memcmp(b, "DMRD", 4) && step >= 4 && !talking && (!rf || sm == 3)) {
-			uint8_t f = b[15]; { uint32_t d = b[8] << 16 | b[9] << 8 | b[10]; if (sm != 3 && n.tg && ((f & 0x40) ? !rfSrc || d != rfSrc : d != n.tg)) return; } uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; const uint8_t* v = b + 20; if (sm != 3) { if (!on || id == sid) rfRaw(b, l); }
+			uint8_t f = b[15]; bool elegido; { uint32_t d = b[8] << 16 | b[9] << 8 | b[10]; elegido = !n.tg || ((f & 0x40) ? rfSrc && d == rfSrc : d == n.tg); }
+			if (sm != 3 && !elegido) return;      // con los dos slots al walkie le llega todo, y filtra el
+			uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; const uint8_t* v = b + 20; if (sm != 3) { if (!on || id == sid) rfRaw(b, l); }
 			else {      // cada slot por su lado: lo que entra en uno no corta el otro
-				const int k = f >> 7; if (rf && k == rfSlot) return;
+				const int k = f >> 7; if (rfOn(k)) return;
 				if (id == inId[k] || ms() - inT[k] >= 1500) { inId[k] = id; inT[k] = (f & 0x20) && (f & 15) == DT_TERMINATOR_WITH_LC ? 0 : ms(); rfRaw(b, l); }
-				if (rf) return;
+				if (rf || !elegido) return;      // al navegador, solo el TG elegido
 			}
 			if (f & 0x20) { if ((f & 15) == 2 && on && id == sid) stop(); return; }
 			if (!on) start(id, std::to_string(a), ((f & 0x40) ? "" : "TG ") + std::to_string(d)); if (id != sid) return;
@@ -392,7 +394,8 @@ struct Session {
 	void rClose() { if (rs < 0) return; if (n.kind == P25K) s_p25Tg[aux + 1] = 0; if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { uint16_t p = ntohs(rport()); for (auto& x : s_route[k]) x.compare_exchange_strong(p, 0), p = ntohs(rport()); s_lastP[k].compare_exchange_strong(p, 0); } ::close(rs); rs = -1; }
 	uint16_t rport() { return htons(62041 + aux); }
 	// Con los dos slots, cada trama sigue en el suyo; con uno solo, todo va a ese.
-	int rfSlot = 1; uint32_t inId[2] = {}; int64_t inT[2] = {};      // ultimo slot de la radio, y lo que entra de la red por cada uno
+	int rfSlot = 1, rfMain = 0; uint32_t inId[2] = {}; int64_t inT[2] = {}, rfT[2] = {};      // ultimo slot de la radio; por cada slot, lo que entra de la red y la radio
+	bool rfOn(int k) const { return rfT[k] && ms() - rfT[k] < 1500; }
 	int slotFor(uint8_t f) const { return sm == 3 ? f >> 7 : sm & 1 ? 0 : 1; }
 	void toRf(uint8_t* d, size_t l) { if (rs < 0) return; if (n.kind == YSFK) { wiresxToRf(d, l); return; } int fd = rs; if (dmr()) { fd = s_hub; const int k = slotFor(d[15]); if (fd < 0 || !air(k, this, 0)) return; d[15] = (d[15] & 0x7F) | k << 7; } if (n.kind == P25K) { fd = s_p25; if (fd < 0 || !air(2, this, 0)) return; } sendto(fd, d, l, 0, (sockaddr*)&rto, sizeof rto); }
 	uint32_t shown(uint32_t d, int k) const { return byPre[k] && d < PRE ? pre * PRE + d : d; }      // el TG como lo tiene el walkie
@@ -404,20 +407,23 @@ struct Session {
 	void tune(uint32_t d) { if (d == n.tg) return; if (n.kind == ODTPK) { uint8_t s[8]; le4(s, 7); le4(s + 4, n.tg); rw(0x0902, s, 8); le4(s + 4, d); rw(0x0901, s, 8); } printf("### radio: TG %u\n", (unsigned)d); n.tg = d; }
 	void rfEnd() { if (!rf) return; if (n.kind == ODTPK) for (int i = 0; i < 3; i++) { if (i) vTaskDelay(pdMS_TO_TICKS(20)); rw(0x0912, nullptr, 0); } stop(); rf = false; }
 	void rfDMR(uint8_t* b) {
-		const int k = slotFor(b[15]); if (sm == 3 && !rf && ms() - inT[k] < 1500) return;      // en ese slot esta hablando la red
+		const int k = slotFor(b[15]); if (sm == 3 && !rfOn(k) && ms() - inT[k] < 1500) return;      // en ese slot esta hablando la red
+		// Otro walkie en el otro slot mientras sigue el primero: su voz va a la red, pero la actividad sigue siendo la del primero.
+		const bool otro = on && rf && k != rfMain && rfOn(rfMain); if (otro && n.kind != DMRK) return;      // ODTP solo tiene un canal
 		rfSlot = b[15] >> 7; if (prefixed(b)) { byPre[k] = true; rOut[k].go(b, dst3(b) % PRE); } else if (!(b[15] & 0x40)) byPre[k] = false; air(k, this, 10000);
 		uint8_t f = b[15], ty = f & 15; bool pv = f & 0x40, dat = f & 0x20; uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; bool raw = n.kind == DMRK, eot = dat && ty == DT_TERMINATOR_WITH_LC, head = dat && ty == DT_VOICE_LC_HEADER;
-		if (!raw && ((pv && !(d == 9990 && strstr(n.host, "brandmeister"))) || (!pv && d == 4000))) return; rfSrc = a;
-		if ((head || !dat) && (!on || id != sid)) {
+		if (!raw && ((pv && !(d == 9990 && strstr(n.host, "brandmeister"))) || (!pv && d == 4000))) return; rfSrc = a; rfT[k] = eot ? 0 : ms();
+		if (!otro && (head || !dat) && (!on || id != sid)) {
+			rfMain = k;
 			if (n.tg && d != 4000 && (!pv || !raw)) tune(d); start(id, std::to_string(a), (pv ? "" : "TG ") + std::to_string(d)); rf = s_keyed = true;
 			if (!raw) { uint8_t h[12] = {uint8_t(pv ? 3 : 0), 0, 0, b[8], b[9], b[10], b[5], b[6], b[7]}; rw(0x0911, h, 12); }
 		}
-		if (raw) { id4(b + 11); if (!modemDuplex()) b[15] |= 0x80; tx(b, 55); }      // en duplex, por el slot de la radio else if (!dat) { uint8_t v[27]; pack(v, b + 20); rw(0x0920, v, 27); }
-		if (!dat && on) voice(b + 20, 33); if (eot) rfEnd();
+		if (raw) { id4(b + 11); if (!modemDuplex()) b[15] |= 0x80; tx(b, 55); } else if (!dat) { uint8_t v[27]; pack(v, b + 20); rw(0x0920, v, 27); }      // en duplex, por el slot de la radio
+		if (!otro) { if (!dat && on) voice(b + 20, 33); if (eot) rfEnd(); }
 	}
 	void rfPump() {
 		uint8_t b[200]; int l; while (rs >= 0 && (l = recv(rs, b, sizeof b, MSG_DONTWAIT)) > 0) {
-			if ((*lk) != 2 || talking || (on && !rf && !(dmr() && sm == 3))) continue;      // con los dos slots, el otro queda libre
+			if ((*lk) != 2 || talking || (on && !rf && !(n.kind == DMRK && sm == 3))) continue;      // con los dos slots, el otro queda libre (ODTP solo tiene un canal)
 			if (dmr()) { if (l == 55 && !memcmp(b, "DMRD", 4)) rfDMR(b); }
 			else if (n.kind == YSFK) { if (l != 155 || memcmp(b, "YSFD", 4)) continue; bool e = b[34] & 1; if (!on && e) continue; if (!on) { start(0, clean((char*)b + 14, 10), clean((char*)b + 24, 10)); rf = true; } char c[11]; snprintf(c, sizeof c, "%-10.10s", n.call); memcpy(b + 4, c, 10); tx(b, 155); voice(b + 35, 120); if (e) rfEnd(); }
 			else if (n.kind == P25K) { if (l < 14 || b[0] < 0x62 || b[0] > 0x80) continue; air(2, this, 10000); if (b[0] == 0x65) { b[1] = n.tg >> 16; b[2] = n.tg >> 8; b[3] = n.tg; } tx(b, l); if (b[0] == 0x80) { flush(); rfEnd(); } else p25In(b, l, true); }      // siempre al TG del reflector elegido
