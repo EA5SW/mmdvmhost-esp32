@@ -156,7 +156,7 @@ Cómo funciona:
   | `8000214` | TG 214 de la red con prefijo 8 |
 
   Al activar el módem por primera vez se reparten solas: ADN Systems sin prefijo, BrandMeister con el 7 y TGIF con el 8. Se cambia en Ajustes, al editar cada red (prefijos del 1 al 9, hasta 4 redes a la vez). Lo que llega de una red con prefijo se oye en su número largo, así que en el walkie conviene un canal con ese TG de recepción.
-- **Con módem dúplex** (casilla «Mi módem es dúplex» en Ajustes, con dos frecuencias distintas), el walkie se programa en modo repetidor: recibe en la frecuencia de transmisión del módem y transmite en la de recepción. Cada red DMR puede ir en el TS1 o en el TS2: dos conversaciones a la vez, y una red sin prefijo en cada slot. Se elige al editar cada red.
+- **Con módem dúplex** (casilla «Mi módem es dúplex» en Ajustes, con dos frecuencias distintas), el walkie se programa en modo repetidor: recibe en la frecuencia de transmisión del módem y transmite en la de recepción. Cada red DMR puede ir en los dos slots (cada uno con el mismo de la red), en el TS1 o en el TS2: dos conversaciones a la vez, y una red sin prefijo en cada slot. Se elige al editar cada red.
 - Si hablan en dos redes a la vez en el mismo slot, se oye una; la que acabas de usar tiene preferencia durante 10 segundos.
 - Las llamadas privadas van a la última red que has usado.
 - **En YSF, D-Star, M17, P25 y NXDN**, el walkie usa el reflector elegido en la radio web. En NXDN da igual el TG que marque el walkie: siempre sale por el del reflector. En P25 sale por la red del TG que marques, elegida al empezar a hablar; si ese TG es de una red guardada que no está conectada, no sale por ninguna, y si no es de ninguna red, sale por la elegida en la web o la primera de la lista.

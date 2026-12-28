@@ -53,9 +53,10 @@ static Store* s_cfg; static Net s_tmp; static std::atomic<bool> s_kick{false}, s
 // Que red usa el walkie: 0 ninguna, 1 a 9 prefijo (7 = 7000214 es el TG 214 de esa red), DEFR sin prefijo.
 static const uint8_t DEFR = 10; static const int AUX = 4; static const uint32_t PRE = 1000000;
 static uint32_t s_nxid = 0;                             // NXDN ID del dueno, de 16 bits
-static uint8_t s_pre[NETS], s_slot[NETS];               // s_slot: 1 o 2; en simplex todo va por el 2
+static uint8_t s_pre[NETS], s_slot[NETS];               // s_slot: 1, 2 o 3 (los dos); en simplex todo va por el 2
 static uint8_t s_auto[NETS];                             // conectar al arrancar: 0 sin elegir (solo las DMR), 1 si, 2 no
-static int slotOf(int i) { return modemDuplex() && s_slot[i] == 1 ? 1 : 2; }
+// Slots del walkie que ocupa una red: 1 = TS1, 2 = TS2, 3 = los dos.
+static int slotsOf(int i) { return modemDuplex() && (s_slot[i] == 1 || s_slot[i] == 3) ? s_slot[i] : 2; }
 static std::atomic<int> s_rl[NETS];              // s_rl: estado de su conexion para el walkie
 static std::atomic<int> s_link{0};                      // 0 parado, 1 conectando, 2 conectado, 3 rechazado
 static char s_token[33]; struct Cli { int fd = -1; httpd_handle_t h = nullptr; bool operator==(const Cli& o) const { return fd == o.fd && h == o.h; } bool live() const { return fd >= 0 && httpd_ws_get_fd_info(h, fd) == HTTPD_WS_CLIENT_WEBSOCKET; } };
@@ -176,7 +177,7 @@ struct Rew {
 };
 struct Session {
 	// De serie, la que elige la web. Con aux >= 0 es solo del walkie: no cuenta nada al navegador.
-	int aux = -1; uint8_t pre = 0, sl = 1; /* sl: 0 slot 1, 1 slot 2 */ bool byPre = false, all = false; std::atomic<int>* lk = &s_link; uint32_t *good = &s_good, *fall = &s_fall; Rew rIn, rOut; int64_t chk = 0; bool same = true;
+	int aux = -1; uint8_t pre = 0, sm = 2, all = 0; /* slots del walkie como bits (1 TS1, 2 TS2): los de la red y en los que hace de 'sin prefijo' */ bool byPre[2] = {}; std::atomic<int>* lk = &s_link; uint32_t *good = &s_good, *fall = &s_fall; Rew rIn[2], rOut[2]; int64_t chk = 0; bool same = true;
 	bool alive() { if (aux < 0) return gen == s_gen; if (ms() - chk > 300) { chk = ms(); same = auxSame(aux, n); } return same; }
 	Net n; int fd = -1; sockaddr_in to = {}; uint32_t gen;
 	int64_t lastTx = 0, lastRx = 0, lastVoice = 0; int step = 0; unsigned fails = 0;
@@ -362,12 +363,21 @@ struct Session {
 		else if (l >= 5 && !memcmp(b, "MSTCL", 5)) { step = 0; stop(); lastTx = ms(); }
 		else if (l >= 6 && !memcmp(b, "RPTACK", 6)) {      // urfd confirma sin repetir el ID
 			if (step == 1) { if (l < 10) return; uint8_t t[4 + 64]; size_t p = strlen(n.pass); memcpy(t, b + 6, 4); memcpy(t + 4, n.pass, p); memcpy(o, "RPTK", 4); id4(o + 4); mbedtls_sha256(t, 4 + p, o + 8, 0); step = 2; tx(o, 40); }
-			else if (step == 2) { char c[310]; memset(c, 0, sizeof c); memcpy(c, "RPTC", 4); id4((uint8_t*)c + 4); snprintf(c + 8, sizeof c - 8, "%-8.8s%09u%09u%02u%02u%8.8s%9.9s%03d%-20.20s%-19.19s%c%-124.124s%-40.40s%-40.40s", n.call, 433000000u, 433000000u, 1u, 1u, "0.000000", "00.000000", 0, "", "Escucha", '4', "", "20250828", "MMDVM_MMDVM_HS_Hat"); step = 3; tx(c, 302); }
+			else if (step == 2) {      // con modem, los datos de la radio; sin el, solo se escucha
+				const bool radio = modemOn(), dup = modemDuplex(); const ModemRf m = radio ? modemRf() : ModemRf{433000000u, 433000000u, 1u};
+				char c[310]; memset(c, 0, sizeof c); memcpy(c, "RPTC", 4); id4((uint8_t*)c + 4); snprintf(c + 8, sizeof c - 8, "%-8.8s%09u%09u%02u%02u%8.8s%9.9s%03d%-20.20s%-19.19s%c%-124.124s%-40.40s%-40.40s", n.call, unsigned(m.rx), unsigned(m.tx), 1u, m.cc, "0.000000", "00.000000", 0, "", radio ? "MMDVM ESP32" : "Escucha", dup ? '3' : '4', "", "20250828", dup ? "MMDVM_MMDVM_HS_Dual_Hat" : "MMDVM_MMDVM_HS_Hat"); step = 3; tx(c, 302); }
 			else if (step == 3) { if (n.opt[0]) { memcpy(o, "RPTO", 4); id4(o + 4); size_t p = strlen(n.opt); memcpy(o + 8, n.opt, p); step = 4; tx(o, 8 + p); } else { step = 5; up(); } }
 			else if (step == 4) { step = 5; up(); }
 		}
-		else if (l >= 53 && !memcmp(b, "DMRD", 4) && step >= 4 && !talking && !rf) {
-			uint8_t f = b[15]; { uint32_t d = b[8] << 16 | b[9] << 8 | b[10]; if (n.tg && ((f & 0x40) ? !rfSrc || d != rfSrc : d != n.tg)) return; } uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; const uint8_t* v = b + 20; if (!on || id == sid) rfRaw(b, l);
+		else if (l >= 53 && !memcmp(b, "DMRD", 4) && step >= 4 && !talking && (!rf || sm == 3)) {
+			uint8_t f = b[15]; bool elegido; { uint32_t d = b[8] << 16 | b[9] << 8 | b[10]; elegido = !n.tg || ((f & 0x40) ? rfSrc && d == rfSrc : d == n.tg); }
+			if (sm != 3 && !elegido) return;      // con los dos slots al walkie le llega todo, y filtra el
+			uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; const uint8_t* v = b + 20; if (sm != 3) { if (!on || id == sid) rfRaw(b, l); }
+			else {      // cada slot por su lado: lo que entra en uno no corta el otro
+				const int k = f >> 7; if (rfOn(k)) return;
+				if (id == inId[k] || ms() - inT[k] >= 1500) { inId[k] = id; inT[k] = (f & 0x20) && (f & 15) == DT_TERMINATOR_WITH_LC ? 0 : ms(); rfRaw(b, l); }
+				if (rf || !elegido) return;      // al navegador, solo el TG elegido
+			}
 			if (f & 0x20) { if ((f & 15) == 2 && on && id == sid) stop(); return; }
 			if (!on) start(id, std::to_string(a), ((f & 0x40) ? "" : "TG ") + std::to_string(d)); if (id != sid) return;
 			voice(v, 33);
@@ -379,33 +389,41 @@ struct Session {
 	void rOpen() {
 		if (!modemOn() || (dmr() && !pre)) return; int lp = dmr() ? 62041 + aux : n.kind == YSFK ? WX_PORT : n.kind == P25K ? P25_PORT + aux + 1 : n.kind == NXDNK ? 14020 : n.kind == DSTARK ? 20010 : 17010, rp = dmr() ? 62032 : n.kind == YSFK ? 3200 : n.kind == P25K ? 32010 : n.kind == NXDNK ? 14021 : n.kind == DSTARK ? 20011 : 17011; sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); rto = a; a.sin_port = htons(lp); rto.sin_port = htons(rp);
 		rs = socket(AF_INET, SOCK_DGRAM, 0); if (rs >= 0 && bind(rs, (sockaddr*)&a, sizeof a) != 0) { ::close(rs); rs = -1; } if (rs < 0) { printf("### modem: no puedo unir la red\n"); return; }
-		if (n.kind == P25K) { s_p25Id[aux + 1] = p25Net(n); s_p25Tg[aux + 1] = n.tg; } byPre = pre < DEFR && !all; if (dmr()) { s_route[sl][pre] = lp; if (all) s_route[sl][DEFR] = lp; }      // all: sin ninguna red sin prefijo, la de la web hace de tal
+		if (n.kind == P25K) { s_p25Id[aux + 1] = p25Net(n); s_p25Tg[aux + 1] = n.tg; } if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { byPre[k] = pre < DEFR && !(all & (1 << k)); s_route[k][pre] = lp; if (all & (1 << k)) s_route[k][DEFR] = lp; }      // all: sin ninguna red sin prefijo, la de la web hace de tal
 	}
-	void rClose() { if (rs < 0) return; if (n.kind == P25K) s_p25Tg[aux + 1] = 0; if (dmr()) { uint16_t p = ntohs(rport()); for (auto& x : s_route[sl]) x.compare_exchange_strong(p, 0), p = ntohs(rport()); s_lastP[sl].compare_exchange_strong(p, 0); } ::close(rs); rs = -1; }
+	void rClose() { if (rs < 0) return; if (n.kind == P25K) s_p25Tg[aux + 1] = 0; if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { uint16_t p = ntohs(rport()); for (auto& x : s_route[k]) x.compare_exchange_strong(p, 0), p = ntohs(rport()); s_lastP[k].compare_exchange_strong(p, 0); } ::close(rs); rs = -1; }
 	uint16_t rport() { return htons(62041 + aux); }
-	void toRf(uint8_t* d, size_t l) { if (rs < 0) return; if (n.kind == YSFK) { wiresxToRf(d, l); return; } int fd = rs; if (dmr()) { fd = s_hub; if (fd < 0 || !air(sl, this, 0)) return; d[15] = (d[15] & 0x7F) | sl << 7; } if (n.kind == P25K) { fd = s_p25; if (fd < 0 || !air(2, this, 0)) return; } sendto(fd, d, l, 0, (sockaddr*)&rto, sizeof rto); }
-	uint32_t shown(uint32_t d) const { return byPre && d < PRE ? pre * PRE + d : d; }      // el TG como lo tiene el walkie
-	void rfRaw(const uint8_t* b, int l) { if (rs < 0 || l < 53 || l > 55) return; uint8_t p[55] = {}; memcpy(p, b, l); p[15] |= 0x80; uint32_t d = dst3(p); if (!(p[15] & 0x40) && shown(d) != d) rIn.go(p, shown(d)); toRf(p, l); }
-	void outF(uint8_t ty, const uint8_t* v) { uint8_t p[55]; ho.make(p, ty, v, n.id); toRf(p, sizeof p); }
-	void outBegin(uint32_t a, uint32_t d) { if (rs < 0) return; bool pv = d == person(); ho.begin(a, pv ? d : shown(d), pv); out = true; for (int i = 0; i < 2; i++) outF(DT_VOICE_LC_HEADER, nullptr); }
+	// Con los dos slots, cada trama sigue en el suyo; con uno solo, todo va a ese.
+	int rfSlot = 1, rfMain = 0; uint32_t inId[2] = {}; int64_t inT[2] = {}, rfT[2] = {};      // ultimo slot de la radio; por cada slot, lo que entra de la red y la radio
+	bool rfOn(int k) const { return rfT[k] && ms() - rfT[k] < 1500; }
+	int slotFor(uint8_t f) const { return sm == 3 ? f >> 7 : sm & 1 ? 0 : 1; }
+	void toRf(uint8_t* d, size_t l) { if (rs < 0) return; if (n.kind == YSFK) { wiresxToRf(d, l); return; } int fd = rs; if (dmr()) { fd = s_hub; const int k = slotFor(d[15]); if (fd < 0 || !air(k, this, 0)) return; d[15] = (d[15] & 0x7F) | k << 7; } if (n.kind == P25K) { fd = s_p25; if (fd < 0 || !air(2, this, 0)) return; } sendto(fd, d, l, 0, (sockaddr*)&rto, sizeof rto); }
+	uint32_t shown(uint32_t d, int k) const { return byPre[k] && d < PRE ? pre * PRE + d : d; }      // el TG como lo tiene el walkie
+	void rfRaw(const uint8_t* b, int l) { if (rs < 0 || l < 53 || l > 55) return; uint8_t p[55] = {}; memcpy(p, b, l); const int k = slotFor(p[15]); uint32_t d = dst3(p); if (!(p[15] & 0x40) && shown(d, k) != d) rIn[k].go(p, shown(d, k)); toRf(p, l); }
+	void outF(uint8_t ty, const uint8_t* v) { uint8_t p[55]; ho.make(p, ty, v, n.id); p[15] = (p[15] & 0x7F) | rfSlot << 7; toRf(p, sizeof p); }
+	void outBegin(uint32_t a, uint32_t d) { if (rs < 0) return; bool pv = d == person(); ho.begin(a, pv ? d : shown(d, slotFor(rfSlot << 7)), pv); out = true; for (int i = 0; i < 2; i++) outF(DT_VOICE_LC_HEADER, nullptr); }
 	void act(const char* a, const char* b, const char* t, bool o) { if (aux < 0 && rs < 0) netActivity(mode(), dmr() && !modemOn() ? 2 : 0, a, b, t, o); }      // con modem ya lo apunta MMDVMHost
 	// Cambiar de TG: lo pide la radio al pulsar en otro, y vuelve al elegido al hablar desde el navegador.
 	void tune(uint32_t d) { if (d == n.tg) return; if (n.kind == ODTPK) { uint8_t s[8]; le4(s, 7); le4(s + 4, n.tg); rw(0x0902, s, 8); le4(s + 4, d); rw(0x0901, s, 8); } printf("### radio: TG %u\n", (unsigned)d); n.tg = d; }
 	void rfEnd() { if (!rf) return; if (n.kind == ODTPK) for (int i = 0; i < 3; i++) { if (i) vTaskDelay(pdMS_TO_TICKS(20)); rw(0x0912, nullptr, 0); } stop(); rf = false; }
 	void rfDMR(uint8_t* b) {
-		if (prefixed(b)) { byPre = true; rOut.go(b, dst3(b) % PRE); } else if (!(b[15] & 0x40)) byPre = false; air(sl, this, 10000);
+		const int k = slotFor(b[15]); if (sm == 3 && !rfOn(k) && ms() - inT[k] < 1500) return;      // en ese slot esta hablando la red
+		// Otro walkie en el otro slot mientras sigue el primero: su voz va a la red, pero la actividad sigue siendo la del primero.
+		const bool otro = on && rf && k != rfMain && rfOn(rfMain); if (otro && n.kind != DMRK) return;      // ODTP solo tiene un canal
+		rfSlot = b[15] >> 7; if (prefixed(b)) { byPre[k] = true; rOut[k].go(b, dst3(b) % PRE); } else if (!(b[15] & 0x40)) byPre[k] = false; air(k, this, 10000);
 		uint8_t f = b[15], ty = f & 15; bool pv = f & 0x40, dat = f & 0x20; uint32_t a = b[5] << 16 | b[6] << 8 | b[7], d = b[8] << 16 | b[9] << 8 | b[10], id = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; bool raw = n.kind == DMRK, eot = dat && ty == DT_TERMINATOR_WITH_LC, head = dat && ty == DT_VOICE_LC_HEADER;
-		if (!raw && ((pv && !(d == 9990 && strstr(n.host, "brandmeister"))) || (!pv && d == 4000))) return; rfSrc = a;
-		if ((head || !dat) && (!on || id != sid)) {
+		if (!raw && ((pv && !(d == 9990 && strstr(n.host, "brandmeister"))) || (!pv && d == 4000))) return; rfSrc = a; rfT[k] = eot ? 0 : ms();
+		if (!otro && (head || !dat) && (!on || id != sid)) {
+			rfMain = k;
 			if (n.tg && d != 4000 && (!pv || !raw)) tune(d); start(id, std::to_string(a), (pv ? "" : "TG ") + std::to_string(d)); rf = s_keyed = true;
 			if (!raw) { uint8_t h[12] = {uint8_t(pv ? 3 : 0), 0, 0, b[8], b[9], b[10], b[5], b[6], b[7]}; rw(0x0911, h, 12); }
 		}
-		if (raw) { id4(b + 11); b[15] |= 0x80; tx(b, 55); } else if (!dat) { uint8_t v[27]; pack(v, b + 20); rw(0x0920, v, 27); }
-		if (!dat && on) voice(b + 20, 33); if (eot) rfEnd();
+		if (raw) { id4(b + 11); if (!modemDuplex()) b[15] |= 0x80; tx(b, 55); } else if (!dat) { uint8_t v[27]; pack(v, b + 20); rw(0x0920, v, 27); }      // en duplex, por el slot de la radio
+		if (!otro) { if (!dat && on) voice(b + 20, 33); if (eot) rfEnd(); }
 	}
 	void rfPump() {
 		uint8_t b[200]; int l; while (rs >= 0 && (l = recv(rs, b, sizeof b, MSG_DONTWAIT)) > 0) {
-			if ((*lk) != 2 || talking || (on && !rf)) continue;
+			if ((*lk) != 2 || talking || (on && !rf && !(n.kind == DMRK && sm == 3))) continue;      // con los dos slots, el otro queda libre (ODTP solo tiene un canal)
 			if (dmr()) { if (l == 55 && !memcmp(b, "DMRD", 4)) rfDMR(b); }
 			else if (n.kind == YSFK) { if (l != 155 || memcmp(b, "YSFD", 4)) continue; bool e = b[34] & 1; if (!on && e) continue; if (!on) { start(0, clean((char*)b + 14, 10), clean((char*)b + 24, 10)); rf = true; } char c[11]; snprintf(c, sizeof c, "%-10.10s", n.call); memcpy(b + 4, c, 10); tx(b, 155); voice(b + 35, 120); if (e) rfEnd(); }
 			else if (n.kind == P25K) { if (l < 14 || b[0] < 0x62 || b[0] > 0x80) continue; air(2, this, 10000); if (b[0] == 0x65) { b[1] = n.tg >> 16; b[2] = n.tg >> 8; b[3] = n.tg; } tx(b, l); if (b[0] == 0x80) { flush(); rfEnd(); } else p25In(b, l, true); }      // siempre al TG del reflector elegido
@@ -480,7 +498,7 @@ struct Session {
 			else { if (step >= 5 && t - lastPoll > 5000) { lastPoll = t; uint8_t p[11]; memcpy(p, "RPTPING", 7); id4(p + 7); tx(p, 11); }
 				if (step < 5 && t - lastTx > (fails ? (fails > 3 ? 300000 : 30000) : 10000)) hello(); if (step >= 5 && t - lastRx > 60000) break; }
 		}
-		txEnd(); rfEnd(); if (leaving()) unlink(); if (aux < 0) { if (gen != s_gen) xQueueReset(s_q); s_txOn = s_busy = false; s_tg = 0; } stop(); bye(); rClose(); s_airWho[sl].compare_exchange_strong(me, nullptr); me = this; s_airWho[2].compare_exchange_strong(me, nullptr);
+		txEnd(); rfEnd(); if (leaving()) unlink(); if (aux < 0) { if (gen != s_gen) xQueueReset(s_q); s_txOn = s_busy = false; s_tg = 0; } stop(); bye(); rClose(); for (auto& a : {0, 1}) { s_airWho[a].compare_exchange_strong(me, nullptr); me = this; } s_airWho[2].compare_exchange_strong(me, nullptr);
 	}
 };
 // ---- que redes DMR lleva cada tarea del walkie. Una por servidor, y no la que ya tiene abierta la web: no admiten dos veces el mismo ID.
@@ -489,7 +507,7 @@ static bool sameSrv(const Net& a, const Net& b) { return a.port == b.port && !st
 // ODTP va siempre por el 54006: con otro puerto en la red, ahi podria responder otro servidor de la misma maquina.
 static void noOdtp(Net& n, bool fell) { if (n.kind == ODTPK && (fell || n.port != 62031)) n.kind = DMRK; }
 // Si dos piden el mismo prefijo en el mismo slot (al pasar de duplex a simplex), vale la primera.
-static bool usable(int i) { if (!s_pre[i] || !isDmr(s_cfg->n[i].kind)) return false; for (int q = 0; q < i; q++) if (s_pre[q] == s_pre[i] && isDmr(s_cfg->n[q].kind) && slotOf(q) == slotOf(i)) return false; return true; }
+static bool usable(int i) { if (!s_pre[i] || !isDmr(s_cfg->n[i].kind)) return false; for (int q = 0; q < i; q++) if (s_pre[q] == s_pre[i] && isDmr(s_cfg->n[q].kind) && (slotsOf(q) & slotsOf(i))) return false; return true; }
 static bool autoOn(int i) { return s_auto[i] ? s_auto[i] == 1 : isDmr(s_cfg->n[i].kind); }
 // Los demas modos: uno de cada y dos de P25. La que elige la web cuenta como una de ellas.
 static int maxOf(int kind) { return kind == P25K ? 2 : 1; }
@@ -505,18 +523,19 @@ static int auxNet(int k) {      // con s_m cogido
 	return -1;
 }
 static Net s_auxN[AUX]; static int s_auxI[AUX]; static uint8_t s_auxP[AUX], s_auxS[AUX]; static std::atomic<bool> s_auxOn[AUX];
-static bool auxSame(int k, const Net&) { xSemaphoreTake(s_m, portMAX_DELAY); int i = auxNet(k); bool ok = i >= 0 && i == s_auxI[k] && s_pre[i] == s_auxP[k] && slotOf(i) == s_auxS[k] && !memcmp(&s_cfg->n[i], &s_auxN[k], sizeof(Net)); xSemaphoreGive(s_m); return ok; }
+static bool auxSame(int k, const Net&) { xSemaphoreTake(s_m, portMAX_DELAY); int i = auxNet(k); bool ok = i >= 0 && i == s_auxI[k] && s_pre[i] == s_auxP[k] && slotsOf(i) == s_auxS[k] && !memcmp(&s_cfg->n[i], &s_auxN[k], sizeof(Net)); xSemaphoreGive(s_m); return ok; }
 static void auxTask(void* a) {
 	int k = int(intptr_t(a)); uint32_t good = 0, fall = 0; vTaskDelay(pdMS_TO_TICKS(1000 + 300 * k));
 	for (;;) { vTaskDelay(pdMS_TO_TICKS(700)); if (!netUp()) continue; Session* s = nullptr; int i;
 		xSemaphoreTake(s_m, portMAX_DELAY); i = auxNet(k); if (i >= 0) { bool busy = false; for (int q = 0; q < AUX; q++) busy |= q != k && s_auxOn[q] && sameSrv(s_auxN[q], s_cfg->n[i]); if (busy) i = -1; }
-		if (i >= 0) { if (i != s_auxI[k] || memcmp(&s_auxN[k], &s_cfg->n[i], sizeof(Net))) good = fall = 0; s_auxI[k] = i; s_auxN[k] = s_cfg->n[i]; s_auxP[k] = s_pre[i]; s_auxS[k] = slotOf(i); s_auxOn[k] = true; } xSemaphoreGive(s_m); if (i < 0) continue;
-		s = new Session; s->n = s_auxN[k]; s->pre = s_auxP[k]; s->sl = s_auxS[k] - 1; s->aux = k; s->gen = 1; s->good = &good; s->fall = &fall; s->lk = &s_rl[i]; noOdtp(s->n, fall == 1); s->run(); delete s; s_rl[i] = 0; s_auxOn[k] = false; }
+		if (i >= 0) { if (i != s_auxI[k] || memcmp(&s_auxN[k], &s_cfg->n[i], sizeof(Net))) good = fall = 0; s_auxI[k] = i; s_auxN[k] = s_cfg->n[i]; s_auxP[k] = s_pre[i]; s_auxS[k] = slotsOf(i); s_auxOn[k] = true; } xSemaphoreGive(s_m); if (i < 0) continue;
+		s = new Session; s->n = s_auxN[k]; s->pre = s_auxP[k]; s->sm = s_auxS[k]; s->aux = k; s->gen = 1; s->good = &good; s->fall = &fall; s->lk = &s_rl[i]; noOdtp(s->n, fall == 1); s->run(); delete s; s_rl[i] = 0; s_auxOn[k] = false; }
 }
 static void listenTask(void*) {
 	for (;;) { vTaskDelay(pdMS_TO_TICKS(500)); if (!netUp()) { s_link = 0; continue; }
 		Session* s = new Session; xSemaphoreTake(s_m, portMAX_DELAY); int c = s_cfg->cur; Net* w = c == TMP ? &s_tmp : c >= 0 && c < NETS ? &s_cfg->n[c] : nullptr; bool go = w && w->kind; if (go) s->n = *w; s_kick = false; noOdtp(s->n, s_fall == s_gen); s->gen = s_gen;
-		if (go && s->dmr() && modemOn()) { bool def[2] = {}; for (int i = 0; i < NETS; i++) if (usable(i)) { def[slotOf(i) - 1] |= s_pre[i] == DEFR && autoOn(i); if (!s->pre && sameSrv(s_cfg->n[i], *w)) { s->pre = s_pre[i]; s->sl = slotOf(i) - 1; } } if (!def[s->sl]) { s->all = true; if (!s->pre) s->pre = DEFR; } }
+		if (go && s->dmr() && modemOn()) { int def = 0; s->sm = modemDuplex() ? 3 : 2; for (int i = 0; i < NETS; i++) if (usable(i)) { if (s_pre[i] == DEFR && autoOn(i)) def |= slotsOf(i); if (!s->pre && sameSrv(s_cfg->n[i], *w)) { s->pre = s_pre[i]; s->sm = slotsOf(i); } }
+			const int libre = s->sm & ~def; if (libre) { s->all = libre; if (!s->pre) { s->pre = DEFR; s->sm = libre; } } }
 		xSemaphoreGive(s_m); for (int t = 0; go && t < 30; t++) { bool busy = false; for (int q = 0; q < AUX; q++) busy |= s_auxOn[q] && (s->dmr() || s->n.kind == P25K ? sameSrv(s_auxN[q], s->n) : s_auxN[q].kind == s->n.kind); if (!busy) break; vTaskDelay(100); }
 		if (go) s->run(); else { s_link = 0; s_runGen = s->gen; } delete s; }
 }
@@ -550,7 +569,7 @@ static bool netFrom(const cJSON* j, uint32_t i) {
 		Net x = s_cfg->n[i]; x.kind = jnum(j, "kind", x.kind); jstr(j, "name", x.name, sizeof x.name); jstr(j, "host", x.host, sizeof x.host); jstr(j, "call", x.call, sizeof x.call); jstr(j, "pass", x.pass, sizeof x.pass); jstr(j, "opt", x.opt, sizeof x.opt); if (strcmp(x.opt, s_cfg->n[i].opt)) x.tg = 0; x.port = jnum(j, "port", x.port); x.id = jnum(j, "id", x.id); const char* m = cJSON_GetStringValue(cJSON_GetObjectItem(j, "module")); if (m && *m) x.module = *m;
 		if (x.kind == ODTPK && !x.tg) x.kind = DMRK;
 		if (!isDmr(x.kind)) x.id = 0; if (isNum(x.kind)) x.tg = jnum(j, "tg", x.tg); if (x.kind > DSTARK || (isNum(x.kind) && (!x.tg || x.tg > (x.kind == NXDNK ? 65535u : 16777215u))) || (x.kind && (!x.host[0] || !x.port || !x.call[0] || (isDmr(x.kind) && !x.id) || ((x.kind == M17K || x.kind == DSTARK) && (x.module < 'A' || x.module > 'Z'))))) return false;
-		uint32_t p = isDmr(x.kind) ? jnum(j, "pre", s_pre[i]) : 0, sl = isDmr(x.kind) ? jnum(j, "slot", s_slot[i]) : 2; if (p > DEFR || sl < 1 || sl > 2) return false; bool ch = p != s_pre[i] || sl != s_slot[i]; s_slot[i] = sl; if (p) for (int q = 0; q < NETS; q++) if (q != int(i) && s_pre[q] == p && slotOf(q) == slotOf(i)) { s_pre[q] = 0; ch = true; }      // cada prefijo, en una sola red de cada slot
+		uint32_t p = isDmr(x.kind) ? jnum(j, "pre", s_pre[i]) : 0, sl = isDmr(x.kind) ? jnum(j, "slot", s_slot[i]) : 2; if (p > DEFR || sl < 1 || sl > 3) return false; bool ch = p != s_pre[i] || sl != s_slot[i]; s_slot[i] = sl; if (p) for (int q = 0; q < NETS; q++) if (q != int(i) && s_pre[q] == p && (slotsOf(q) & slotsOf(i))) { s_pre[q] = 0; ch = true; }      // cada prefijo, en una sola red de cada slot
 	const uint32_t au = jnum(j, "auto", 2); if (!x.kind) { ch |= s_auto[i] != 0; s_auto[i] = 0; } else if (cJSON_HasObjectItem(j, "auto")) { s_auto[i] = au ? 1 : 2; ch = true; if (au && !isDmr(x.kind)) { int left = maxOf(x.kind) - 1; for (int q = 0; q < NETS; q++) if (q != int(i) && s_cfg->n[q].kind == x.kind && autoOn(q)) { if (left > 0) left--; else s_auto[q] = 2; } } }
 		s_pre[i] = p; if (ch && !savePre()) return false; s_cfg->n[i] = x; return true;
 }
