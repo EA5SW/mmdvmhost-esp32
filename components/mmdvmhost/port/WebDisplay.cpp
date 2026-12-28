@@ -10,6 +10,45 @@
 #include <cstring>
 #include <atomic>
 #include <mutex>
+#if CONFIG_MMDVM_NEXTION
+#include "UARTController.h"
+#if CONFIG_MMDVM_USB_MODEM
+#include "USBModem.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/stream_buffer.h"
+#include "freertos/task.h"
+// Nextion en el USB de la placa. Todo lo del USB lo hace su tarea: MMDVMHost solo deja los bytes en una cola y no se
+// para aunque la pantalla tarde o no este. Si se desenchufa, se vuelve a buscar.
+class CUsbScreen : public ISerialPort {
+	StreamBufferHandle_t q = nullptr; unsigned baud;
+	static void task(void* a) {
+		CUsbScreen* s = static_cast<CUsbScreen*>(a); bool ok = false; uint8_t b[64];
+		for (;;) {
+			if (!ok) { usbModemClose(); ok = usbModemOpen(s->baud, true); if (!ok) { vTaskDelay(pdMS_TO_TICKS(5000)); while (xStreamBufferReceive(s->q, b, sizeof b, 0)) {} continue; } }
+			size_t n = xStreamBufferReceive(s->q, b, sizeof b, pdMS_TO_TICKS(100));
+			if (n && usbModemWrite(b, n) < 0) ok = false;
+			if (ok && usbModemRead(b, sizeof b) < 0) ok = false;      // lo que mande la pantalla no se usa
+		}
+	}
+public:
+	CUsbScreen(unsigned speed) : baud(speed) {}
+	bool open() override { if (!q) q = xStreamBufferCreate(2048, 1); return q && xTaskCreatePinnedToCore(task, "pantalla", 4096, this, 3, nullptr, 0) == pdPASS; }
+	int read(unsigned char*, unsigned int) override { return 0; }
+	int write(const unsigned char* b, unsigned int n) override { xStreamBufferSend(q, b, n, 0); return int(n); }
+	void close() override {}
+};
+#endif
+// El puerto que pide el .ini: el del modem, dos pines de la placa ("uart2:TX,RX") o el USB.
+static ISerialPort* screenPort(const std::string& p, unsigned layout, CModem* modem) {
+	const unsigned baud = layout == 4U ? 115200U : 9600U;
+	if (p == "modem") return new IModemSerialPort(modem);
+	if (p.rfind("uart", 0) == 0) return new CUARTController(p, baud);
+#if CONFIG_MMDVM_USB_MODEM
+	if (p == "usb") return new CUsbScreen(baud);
+#endif
+	return nullptr;
+}
+#endif
 static const int N = 60;
 static Activity s_a[N]; static unsigned s_n; static std::mutex s_m;
 static Station s_st; static std::atomic<unsigned> s_ver{1};
@@ -74,9 +113,9 @@ CDisplay* CDisplay::createDisplay(const CConf& c, CModem* modem) {
 	  s_st.dstar = c.getDStarEnabled(); s_st.dmr = c.getDMREnabled(); s_st.ysf = c.getFusionEnabled(); s_st.p25 = c.getP25Enabled(); s_st.nxdn = c.getNXDNEnabled(); s_st.m17 = c.getM17Enabled(); s_ver++; }
 	CWebDisplay* d = new CWebDisplay; d->open();
 #if CONFIG_MMDVM_NEXTION
-	if (c.getNextionPort() == "modem") {
-		CDisplay* n = new CNextion(c.getCallsign(), c.getDMRId(), new IModemSerialPort(modem), c.getNextionBrightness(), c.getNextionDisplayClock(), c.getNextionUTC(), c.getNextionIdleBrightness(), c.getNextionScreenLayout(), c.getTXFrequency(), c.getRXFrequency(), false);
-		if (n->open()) { d->scr = n; LogMessage("Pantalla Nextion en el modem, diseno %u", c.getNextionScreenLayout()); }
+	if (ISerialPort* port = screenPort(c.getNextionPort(), c.getNextionScreenLayout(), modem)) {
+		CDisplay* n = new CNextion(c.getCallsign(), c.getDMRId(), port, c.getNextionBrightness(), c.getNextionDisplayClock(), c.getNextionUTC(), c.getNextionIdleBrightness(), c.getNextionScreenLayout(), c.getTXFrequency(), c.getRXFrequency(), false);
+		if (n->open()) { d->scr = n; LogMessage("Pantalla Nextion en %s, diseno %u", c.getNextionPort().c_str(), c.getNextionScreenLayout()); }
 	}
 #endif
 	return d; }

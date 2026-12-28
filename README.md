@@ -127,9 +127,15 @@ Vale para módems con USB propio (CDC-ACM) o con conversor CH340, CP210x o FTDI.
 - En una placa con **dos USB**, el módem va en el nativo (suele poner «USB» u «OTG»). El otro («UART» o «COM») sirve para grabar, ver la consola y configurar por cable.
 - En una placa con un solo USB, ese puerto deja de servir de consola y de configuración por cable. Para grabarla, enchúfala al ordenador manteniendo BOOT pulsado. Para volver a los pines, desmarca la casilla en la web.
 
-### Pantalla Nextion en el módem
+### Pantalla Nextion
 
-En **Ajustes, Módem de radio**, elige el diseño que lleve la pantalla (ON7LDS, L3 o L3 HS). El firmware del módem tiene que admitir pantalla (`SERIAL_REPEATER`), a 9600 baudios, o 115200 en L3 HS. En DMR, P25 y NXDN la placa pone el indicativo (y en DMR el nombre) preguntando a radioid.net; la primera vez que oye un ID tarda un momento. No hay NextionDriver: el resto de datos que ese programa añade no salen.
+En **Ajustes, Módem de radio**, elige el diseño que lleve la pantalla (ON7LDS, L3 o L3 HS). La pantalla va a 9600 baudios, o 115200 en L3 HS, y se puede conectar de tres formas:
+
+- **Puerto de pantalla del módem.** El firmware del módem tiene que admitir pantalla (`SERIAL_REPEATER`).
+- **Pines de la placa**, por defecto TX 17 (al RX de la pantalla) y RX 18 (a su TX), más 5 V y GND. Vale con el módem por los pines o por USB.
+- **USB de la placa**, con un adaptador CH340, CP210x, FTDI o CDC. Solo con el módem por los pines, y con un firmware compilado con `usb`.
+
+ En DMR, P25 y NXDN la placa pone el indicativo (y en DMR el nombre) preguntando a radioid.net; la primera vez que oye un ID tarda un momento. No hay NextionDriver: el resto de datos que ese programa añade no salen.
 
 El firmware con Nextion se compila con `nextion` (ver Compilar).
 
@@ -188,7 +194,7 @@ Solo hace falta Docker:
 ./compilar.sh r8    # placas R8
 ```
 
-Detrás se añade lo que se quiera incluir: `usb` (módem por USB), `oled` (pantalla OLED) y `nextion` (Nextion en el módem). Por ejemplo, `./compilar.sh r8 usb oled`. `./compilar-todo.sh` hace las 16 combinaciones y las deja en `firmware/`. En GitHub, al crear una etiqueta que empiece por `fw-` (Releases, Draft a new release) las compila y las publica allí.
+Detrás se añade lo que se quiera incluir: `usb` (módem por USB), `oled` (pantalla OLED) y `nextion` (pantalla Nextion). Por ejemplo, `./compilar.sh r8 usb oled`. `./compilar-todo.sh` hace las 16 combinaciones y las deja en `firmware/`. En GitHub, al crear una etiqueta que empiece por `fw-` (Releases, Draft a new release) las compila y las publica allí.
 
 ```
 ./compilar-todo.sh

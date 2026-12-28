@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "modem.h"
 #include <cstdio>
 
 static uint8_t s_type, s_sda = 8, s_scl = 9, s_flip;
@@ -117,6 +118,7 @@ static esp_err_t set(httpd_req_t* r) {
 	const int type = num("type", s_type), sda = num("sda", s_sda), scl = num("scl", s_scl), flip = num("flip", s_flip); const bool json = j; cJSON_Delete(j);
 	if (!json || (type != 0 && type != 3 && type != 6)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Datos no validos");
 	if (!pin(sda) || !pin(scl) || sda == scl) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Esos pines no sirven para la pantalla");
+	if (type && (modemScreenPin(sda) || modemScreenPin(scl))) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "La Nextion y la OLED no pueden usar los mismos pines");
 	nvs_handle_t h; esp_err_t e = nvs_open(netNs(), NVS_READWRITE, &h);
 	if (e == ESP_OK) { e = nvs_set_u8(h, "oled", type); if (e == ESP_OK) e = nvs_set_u8(h, "oledsda", sda); if (e == ESP_OK) e = nvs_set_u8(h, "oledscl", scl); if (e == ESP_OK) e = nvs_set_u8(h, "oledflip", flip != 0); if (e == ESP_OK) e = nvs_commit(h); nvs_close(h); }
 	if (e != ESP_OK) return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "No se pudo guardar; prueba otra vez");

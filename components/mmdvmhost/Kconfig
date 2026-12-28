@@ -6,10 +6,10 @@ menu "MMDVMHost"
 			La placa puede hacer de host USB para el modem, ademas de usarlo por los pines.
 			Ocupa flash: activarlo solo si hace falta (compilar.sh usb).
 	config MMDVM_NEXTION
-		bool "Pantalla Nextion en el modem"
+		bool "Pantalla Nextion"
 		default n
 		help
-			Nextion conectada al puerto de pantalla del modem (compilar.sh nextion).
+			Nextion en el modem, en dos pines de la placa o en su USB (compilar.sh nextion).
 	config MMDVM_OLED
 		bool "Pantalla OLED por I2C"
 		default n

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compila el firmware con Docker. "compilar.sh" hace el de las placas R2 (Super Mini) y "compilar.sh r8" el de las R8.
-# Detras se pide lo que se quiera incluir: usb (modem por USB), oled (pantalla OLED por I2C) y nextion (Nextion en el modem).
+# Detras se pide lo que se quiera incluir: usb (modem por USB), oled (pantalla OLED por I2C) y nextion (pantalla Nextion).
 # Por ejemplo: compilar.sh r8 usb oled. compilar-todo.sh hace todas las combinaciones.
 # Resultado, en build[-r8][-usb][-oled][-nextion]/: NOMBRE.bin (actualizar) y NOMBRE-completo.bin (grabar por USB desde 0x0).
 set -e; cd "$(dirname "$0")"
