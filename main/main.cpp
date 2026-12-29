@@ -2,6 +2,7 @@
 #include "web.h"
 #include "net.h"
 #include "modem.h"
+#include "oled.h"
 #include "listen.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
@@ -39,7 +40,7 @@ extern "C" void app_main() {
 		size_t l = ini_b - ini_a, i = 0; int c = 0; FILE* o = fopen("/data/MMDVM.ini", "r"); if (o) { while ((c = fgetc(o)) != EOF && i < l && c == (unsigned char)ini_a[i]) i++; fclose(o); }
 		if ((!o || c != EOF || i != l) && (o = fopen("/data/MMDVM.ini", "w"))) { fwrite(ini_a, 1, l, o); fclose(o); } }
 	ESP_ERROR_CHECK(esp_netif_init()); ESP_ERROR_CHECK(esp_event_loop_create_default());
-	netStart(); modemInit(); webStart(); listenRadio();
+	netStart(); modemInit(); webStart(); oledStart(); listenRadio();
 	esp_register_shutdown_handler(onRestart);
 	xTaskCreatePinnedToCore(hostTask, "mmdvmhost", 24576, nullptr, 10, &s_host, 1);
 	bool valid = false; uint32_t idle0 = 0, idle1 = 0; int64_t t0 = esp_timer_get_time();

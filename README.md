@@ -167,6 +167,12 @@ Cómo funciona:
 - De fábrica **solo entra tu propio indicativo o DMR ID**. Se puede abrir a otros en el mismo apartado.
 - Lo que dices desde el navegador va a la red, no a la radio.
 
+### Pantalla OLED
+
+Con `oled` en la compilación, la placa maneja una OLED de 128x64 por I2C: **tipo 3** (SSD1306) o **tipo 6** (SH1106). Va a la placa, no al módem: VCC a 3V3, GND, SDA (GPIO 8 de fábrica) y SCL (GPIO 9). El tipo, los pines y el giro se eligen en **Ajustes, Pantalla OLED**. Enseña quién habla y, en reposo, indicativo, redes conectadas y dirección IP. Funciona con y sin módem.
+
+> Experimental: sin probar todavía con una pantalla real.
+
 ## Compilar
 
 Solo hace falta Docker:
@@ -175,6 +181,8 @@ Solo hace falta Docker:
 ./compilar.sh       # Super Mini y demás placas R2
 ./compilar.sh r8    # placas R8
 ```
+
+Detrás se añade lo que se quiera incluir: `usb` (módem por USB) y `oled` (pantalla OLED). Por ejemplo, `./compilar.sh r8 usb oled`.
 
 La parte de voz del navegador ya viene compilada. Para rehacerla, y para comprimir las páginas de `web/` si las cambias: `web/compilar.sh`.
 

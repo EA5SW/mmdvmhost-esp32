@@ -5,4 +5,9 @@ menu "MMDVMHost"
 		help
 			La placa puede hacer de host USB para el modem, ademas de usarlo por los pines.
 			Ocupa flash: activarlo solo si hace falta (compilar.sh usb).
+	config MMDVM_OLED
+		bool "Pantalla OLED por I2C"
+		default n
+		help
+			OLED de 128x64 (SSD1306 o SH1106) en dos pines de la placa (compilar.sh oled).
 endmenu

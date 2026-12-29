@@ -23,6 +23,11 @@ static const bool USB = true;
 #else
 static const bool USB = false;      // sin USB en el firmware, el modem va siempre por los pines
 #endif
+#if CONFIG_MMDVM_OLED
+static const bool OLED = true;
+#else
+static const bool OLED = false;
+#endif
 bool modemOn() { return s_run; }
 bool modemDuplex() { return s_run && s_c.rx != s_c.tx; }
 ModemRf modemRf() { return { uint32_t(s_c.rx), uint32_t(s_c.tx), unsigned(s_c.cc) }; }
@@ -47,7 +52,7 @@ const char* modemIni() {
 	fclose(f); return RADIO;
 }
 static esp_err_t get(httpd_req_t* r) {
-	if (!netAuth(r)) return ESP_OK; cJSON* j = cJSON_CreateObject(); cJSON_AddBoolToObject(j, "on", s_c.on); cJSON_AddBoolToObject(j, "open", s_c.open); cJSON_AddBoolToObject(j, "usb", s_usb); cJSON_AddBoolToObject(j, "usbok", USB); cJSON_AddStringToObject(j, "udp", s_c.udp); std::string call; uint32_t id; listenOwner(call, id); cJSON_AddNumberToObject(j, "id", id); if (s_run) { Station s = stationGet(); cJSON_AddStringToObject(j, "fw", s.fw); }
+	if (!netAuth(r)) return ESP_OK; cJSON* j = cJSON_CreateObject(); cJSON_AddBoolToObject(j, "on", s_c.on); cJSON_AddBoolToObject(j, "open", s_c.open); cJSON_AddBoolToObject(j, "usb", s_usb); cJSON_AddBoolToObject(j, "usbok", USB); cJSON_AddBoolToObject(j, "custom", USB || OLED); cJSON_AddStringToObject(j, "udp", s_c.udp); std::string call; uint32_t id; listenOwner(call, id); cJSON_AddNumberToObject(j, "id", id); if (s_run) { Station s = stationGet(); cJSON_AddStringToObject(j, "fw", s.fw); }
 	const struct { const char* k; double v; } N[] = {{"rx", double(s_c.rx)}, {"tx", double(s_c.tx)}, {"orx", double(s_c.orx)}, {"otx", double(s_c.otx)}, {"cc", double(s_c.cc)}, {"level", double(s_c.level)}, {"tp", double(s_c.tp)}, {"rp", double(s_c.rp)}}; for (auto& x : N) cJSON_AddNumberToObject(j, x.k, x.v);
 	char* s = cJSON_PrintUnformatted(j); cJSON_Delete(j); httpd_resp_set_type(r, "application/json"); httpd_resp_set_hdr(r, "Cache-Control", "no-store"); esp_err_t e = httpd_resp_sendstr(r, s ? s : "{}"); cJSON_free(s); return e;
 }
