@@ -1,5 +1,6 @@
 // WiFi: se conecta a la red guardada y mantiene su propia WiFi mientras haga falta.
 #include "net.h"
+#include "power.h"
 #include "listen.h"
 #include "esp_app_desc.h"
 #include "hal/usb_serial_jtag_ll.h"
@@ -115,6 +116,7 @@ void netStart() {
 	esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, onEvent, nullptr); esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onEvent, nullptr);
 	wifi_config_t w = apConfig();
 	ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA)); ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &w)); ESP_ERROR_CHECK(esp_wifi_start());
+	powerStart();
 	// Placa nueva: su WiFi en el canal de la que mas fuerte llega, que suele ser la de casa. Si no, al conectarse cambiaria de canal y echaria al movil.
 	if (!s_own) { wifi_scan_config_t sc = {}; uint16_t k = 1; wifi_ap_record_t a; if (esp_wifi_scan_start(&sc, true) == ESP_OK && esp_wifi_scan_get_ap_records(&k, &a) == ESP_OK && k && a.primary >= 1 && a.primary <= 13) { s_chan = a.primary; w = apConfig(); esp_wifi_set_config(WIFI_IF_AP, &w); } esp_wifi_clear_ap_list(); printf("### canal %u\n", s_chan); }
 	if (s_own) printf("### WiFi %s clave %s http://192.168.4.1/config\n", w.ap.ssid, s_key); else { printf("### WiFi %s abierta: asistente en http://192.168.4.1/\n", w.ap.ssid); xTaskCreatePinnedToCore(dnsTask, "dns", 3072, nullptr, 3, nullptr, 0); }
@@ -224,7 +226,7 @@ static esp_err_t keySet(httpd_req_t* r) {
 }
 static esp_err_t testMode(httpd_req_t* r) { if (!netAuth(r)) return ESP_OK; httpd_resp_sendstr(r, "ok"); vTaskDelay(pdMS_TO_TICKS(500)); s_magic = 0x7E57A515; esp_restart(); return ESP_OK; }
 void netRegister(httpd_handle_t h) {
-	backupRegister(h);
+	backupRegister(h); powerRegister(h);
 	const httpd_uri_t u[] = { {"/config", HTTP_GET, page, nullptr}, {"/api/wifi", HTTP_GET, wifiGet, nullptr}, {"/api/wifi", HTTP_POST, wifiSet, nullptr}, {"/api/scan", HTTP_GET, scan, nullptr}, {"/asistente", HTTP_GET, wizard, nullptr}, {"/api/setup", HTTP_POST, setup, nullptr}, {"/api/prueba", HTTP_POST, testMode, nullptr}, {"/api/key", HTTP_POST, keySet, nullptr}, {"/lang.js", HTTP_GET, langGet, nullptr}, {"/i18n.js", HTTP_GET, i18n, nullptr}, {"/api/lang", HTTP_POST, langSet, nullptr} }; httpd_register_err_handler(h, HTTPD_404_NOT_FOUND, lost);
 	for (auto& x : u) httpd_register_uri_handler(h, &x);
 }

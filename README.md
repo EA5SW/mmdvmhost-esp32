@@ -185,6 +185,10 @@ Cómo funciona:
 - De fábrica **solo entra tu propio indicativo o DMR ID**. Se puede abrir a otros en el mismo apartado.
 - Lo que dices desde el navegador va a la red, no a la radio.
 
+### Temperatura
+
+En **Ajustes, Temperatura** se puede bajar la velocidad del procesador (240 o 160 MHz) y la potencia del WiFi (de 20 a 8,5 dBm). Se aplica al momento. De fábrica van al máximo.
+
 ## Compilar
 
 Solo hace falta Docker:
