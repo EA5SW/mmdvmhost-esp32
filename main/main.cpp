@@ -2,6 +2,9 @@
 #include "web.h"
 #include "net.h"
 #include "modem.h"
+#if CONFIG_MMDVM_USB_MODEM
+#include "USBModem.h"
+#endif
 #include "oled.h"
 #include "listen.h"
 #include "esp_event.h"
@@ -46,6 +49,11 @@ extern "C" void app_main() {
 	bool valid = false; uint32_t idle0 = 0, idle1 = 0; int64_t t0 = esp_timer_get_time();
 	for (int k = 0;; k++) {
 		vTaskDelay(pdMS_TO_TICKS(10000));
+#if CONFIG_MMDVM_USB_MODEM
+		// Al encender en frio puede que el modem USB no se llegue a detectar, y tras un reinicio si: se reinicia una vez.
+		// Solo tras un encendido (despues de reiniciar el motivo es otro), asi que no puede entrar en bucle.
+		if (k == 1 && modemOnUsb() && !usbModemAnswered() && esp_reset_reason() == ESP_RST_POWERON) { printf("### el modem USB no contesta: se reinicia una vez\n"); esp_restart(); }
+#endif
 		if (!valid && (netUp() || k >= 6)) { valid = true; esp_ota_mark_app_valid_cancel_rollback(); }
 		uint32_t i0 = ulTaskGetIdleRunTimeCounterForCore(0), i1 = ulTaskGetIdleRunTimeCounterForCore(1); int64_t t = esp_timer_get_time(); float d = float(t - t0);
 		printf("### t=%ds cpu0=%.1f%% cpu1=%.1f%% ram=%u min=%u bloque=%u psram=%u pila_host=%u\n", int(t / 1000000), 100 - 100 * (i0 - idle0) / d, 100 - 100 * (i1 - idle1) / d,

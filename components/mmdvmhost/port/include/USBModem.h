@@ -5,3 +5,4 @@ bool usbModemOpen(unsigned int speed, bool screen = false);      // screen: lo q
 int usbModemRead(unsigned char* buffer, unsigned int length);
 int usbModemWrite(const unsigned char* buffer, unsigned int length);
 void usbModemClose();
+bool usbModemAnswered();      // ha llegado algun byte desde el arranque

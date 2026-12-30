@@ -17,7 +17,7 @@
 
 static cdc_acm_dev_hdl_t s_dev;
 static StreamBufferHandle_t s_rx;
-static volatile bool s_got;       // ha llegado algo desde la ultima apertura
+static volatile bool s_got;       // ha llegado algo del equipo USB
 static volatile bool s_gone;      // desenchufado, o se ha perdido algo: CModem cierra y vuelve a abrir
 
 static void usbEvents(void*) {
@@ -55,15 +55,6 @@ static bool install() {
 bool usbModemOpen(unsigned int speed, bool screen) {
 	if (!install()) { LogError("USB: no se puede arrancar el host"); return false; }
 
-	// Al encender en frio el modem puede no estar listo cuando se le enumera, y asi se queda. Si el intento anterior
-	// no encontro nada o no llego ni un byte, se apaga y se enciende el puerto para detectarlo de nuevo.
-	static bool tried;
-	if (tried && !s_got) {
-		usbModemClose();
-		if (usb_host_lib_set_root_port_power(false) == ESP_OK) { vTaskDelay(pdMS_TO_TICKS(500)); usb_host_lib_set_root_port_power(true); vTaskDelay(pdMS_TO_TICKS(1500)); }
-	}
-	tried = true; s_got = false;
-
 	cdc_acm_host_device_config_t c = {};
 	c.connection_timeout_ms = 1000; c.out_buffer_size = 512; c.in_buffer_size = 512;
 	c.event_cb = onEvent; c.data_cb = onData;
@@ -83,7 +74,6 @@ bool usbModemOpen(unsigned int speed, bool screen) {
 	esp_err_t l = cdc_acm_host_set_control_line_state(s_dev, true, true);
 	if (!cdcOnly && (e != ESP_OK || l != ESP_OK)) { LogError("USB: no se puede configurar el puerto serie"); usbModemClose(); return false; }
 
-	if (screen) s_got = true;      // la pantalla puede no mandar nada
 	LogMessage(screen ? "USB: pantalla abierta" : "USB: modem abierto");
 	return true;
 }
@@ -106,6 +96,8 @@ int usbModemWrite(const unsigned char* buffer, unsigned int length) {
 	}
 	return int(length);
 }
+
+bool usbModemAnswered() { return s_got; }
 
 void usbModemClose() {
 	if (s_dev) cdc_acm_host_close(s_dev);
