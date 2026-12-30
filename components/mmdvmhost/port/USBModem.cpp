@@ -17,6 +17,7 @@
 
 static cdc_acm_dev_hdl_t s_dev;
 static StreamBufferHandle_t s_rx;
+static volatile bool s_got;       // ha llegado algo desde la ultima apertura
 static volatile bool s_gone;      // desenchufado, o se ha perdido algo: CModem cierra y vuelve a abrir
 
 static void usbEvents(void*) {
@@ -26,6 +27,7 @@ static void usbEvents(void*) {
 // Si la cola se llena se ha perdido parte de una trama: no se sigue con lo que quede. Las lecturas dan error y, al no
 // haber respuesta del modem, CModem lo cierra y lo vuelve a abrir (con la cola vacia).
 static bool onData(const uint8_t* data, size_t len, void*) {
+	s_got = true;
 	if (s_gone) return true;
 	if (xStreamBufferSend(s_rx, data, len, 0) != len) { s_gone = true; LogWarning("USB: se llena la cola del modem, se reabre"); }
 	return true;
@@ -53,6 +55,15 @@ static bool install() {
 bool usbModemOpen(unsigned int speed, bool screen) {
 	if (!install()) { LogError("USB: no se puede arrancar el host"); return false; }
 
+	// Al encender en frio el modem puede no estar listo cuando se le enumera, y asi se queda. Si el intento anterior
+	// no encontro nada o no llego ni un byte, se apaga y se enciende el puerto para detectarlo de nuevo.
+	static bool tried;
+	if (tried && !s_got) {
+		usbModemClose();
+		if (usb_host_lib_set_root_port_power(false) == ESP_OK) { vTaskDelay(pdMS_TO_TICKS(500)); usb_host_lib_set_root_port_power(true); vTaskDelay(pdMS_TO_TICKS(1500)); }
+	}
+	tried = true; s_got = false;
+
 	cdc_acm_host_device_config_t c = {};
 	c.connection_timeout_ms = 1000; c.out_buffer_size = 512; c.in_buffer_size = 512;
 	c.event_cb = onEvent; c.data_cb = onData;
@@ -72,6 +83,7 @@ bool usbModemOpen(unsigned int speed, bool screen) {
 	esp_err_t l = cdc_acm_host_set_control_line_state(s_dev, true, true);
 	if (!cdcOnly && (e != ESP_OK || l != ESP_OK)) { LogError("USB: no se puede configurar el puerto serie"); usbModemClose(); return false; }
 
+	if (screen) s_got = true;      // la pantalla puede no mandar nada
 	LogMessage(screen ? "USB: pantalla abierta" : "USB: modem abierto");
 	return true;
 }
