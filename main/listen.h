@@ -17,4 +17,5 @@ bool listenTuneYsf(const char* host, uint16_t port, const char* name); void list
 unsigned listenLink(std::string& name);      // canal de la web y su estado (0 parado, 1 conectando, 2 conectado, 3 rechazado)
 unsigned listenLinkVer();
 std::string listenLinks();                   // nombres de todas las redes conectadas, separados por |
+std::string listenP25Diag();                 // diagnostico del reparto P25, en JSON
 uint32_t listenNxdn();      // NXDN ID del dueno, o 0

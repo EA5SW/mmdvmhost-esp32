@@ -132,7 +132,8 @@ static void hubTask(void*) {
 // ---- P25: MMDVMHost tambien habla con un solo puerto. El destino de lo que dice la radio se elige al empezar la transmision y se
 // mantiene hasta el 0x80: la red cuyo TG marque el walkie o, si el TG no es de ninguna, la de la web y si no la primera fija.
 // Si el TG es de una red configurada que no esta conectada, o la elegida se cae, la voz se descarta: nunca va a otra.
-static int s_p25 = -1; static std::atomic<uint32_t> s_p25Tg[AUX + 1], s_p25Id[AUX + 1];      // TG y red de cada sesion P25 ([0] la de la web); 0, libre
+static int s_p25 = -1; static std::atomic<uint32_t> s_p25Tg[AUX + 1], s_p25Id[AUX + 1], s_p25Port[AUX + 1];
+static std::atomic<uint32_t> s_p25Radio; static std::atomic<int> s_p25Va{-1}, s_p25Tx;      // diagnostico: ultimo TG de la radio y a que sesion fue      // TG y red de cada sesion P25 ([0] la de la web); 0, libre
 static const int P25_PORT = 42030;                                         // puerto interno de cada sesion, a partir de este
 static uint32_t p25Net(const Net& n) { uint32_t h = 2166136261u; for (const char* p = n.host; *p; p++) h = (h ^ uint8_t(*p)) * 16777619u; h = (h ^ n.port) * 16777619u; return h ? h : 1; }      // servidor y puerto
 static bool p25Known(uint32_t tg) {
@@ -147,6 +148,15 @@ static uint32_t p25Choose(uint32_t tg) {      // la red de destino; 0, ninguna
 	return 0;
 }
 static int p25Session(uint32_t net) { for (int i = 0; i <= AUX; i++) if (net && s_p25Tg[i] && s_p25Id[i] == net) return i; return -1; }
+// Para /api/sys: TG que dio la radio, sesion elegida, sesiones P25 abiertas y redes P25 guardadas (sin nombres de servidor).
+static bool autoOn(int i);
+std::string listenP25Diag() {
+	char b[96]; snprintf(b, sizeof b, "{\"tx\":%d,\"radio\":%u,\"va\":%d,\"abiertas\":[", s_p25Tx.load(), (unsigned)s_p25Radio.load(), s_p25Va.load()); std::string o = b; bool c = false;
+	for (int i = 0; i <= AUX; i++) if (s_p25Tg[i]) { snprintf(b, sizeof b, "%s{\"s\":%d,\"tg\":%u,\"puerto\":%u}", c ? "," : "", i, (unsigned)s_p25Tg[i].load(), (unsigned)s_p25Port[i].load()); o += b; c = true; }
+	o += "],\"guardadas\":["; c = false; xSemaphoreTake(s_m, portMAX_DELAY);
+	for (int i = 0; i < NETS; i++) if (s_cfg->n[i].kind == P25K) { snprintf(b, sizeof b, "%s{\"tg\":%u,\"puerto\":%u,\"arranque\":%d}", c ? "," : "", (unsigned)s_cfg->n[i].tg, s_cfg->n[i].port, autoOn(i)); o += b; c = true; }
+	const int w = s_cfg->cur; xSemaphoreGive(s_m); snprintf(b, sizeof b, "],\"web\":%d}", w); return o + b;
+}
 static void p25Task(void*) {
 	sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); a.sin_port = htons(42020); int fd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (fd < 0 || bind(fd, (sockaddr*)&a, sizeof a) != 0) { printf("### radio: no puedo abrir el puerto de P25\n"); if (fd >= 0) ::close(fd); vTaskDeleteWithCaps(nullptr); return; } s_p25 = fd;
@@ -157,7 +167,7 @@ static void p25Task(void*) {
 		if (!picked) {      // hasta el 0x65, que trae el TG, se guardan los tres anteriores
 			if (b[0] <= 0x64) { if (b[0] == 0x62) n = 0; if (n < 3 && l <= 22) { memcpy(h[n], b, l); hl[n++] = l; } continue; }
 			if (b[0] != 0x65 || l < 4) { if (b[0] == 0x80) n = 0; continue; }
-			picked = true; dest = p25Choose(b[1] << 16 | b[2] << 8 | b[3]); for (int i = 0; i < n; i++) out(h[i], hl[i]); n = 0;
+			picked = true; dest = p25Choose(b[1] << 16 | b[2] << 8 | b[3]); s_p25Radio = b[1] << 16 | b[2] << 8 | b[3]; s_p25Va = p25Session(dest); s_p25Tx++; for (int i = 0; i < n; i++) out(h[i], hl[i]); n = 0;
 		}
 		out(b, l); if (b[0] == 0x80) { picked = false; n = 0; }
 	}
@@ -389,7 +399,7 @@ struct Session {
 	void rOpen() {
 		if (!modemOn() || (dmr() && !pre)) return; int lp = dmr() ? 62041 + aux : n.kind == YSFK ? WX_PORT : n.kind == P25K ? P25_PORT + aux + 1 : n.kind == NXDNK ? 14020 : n.kind == DSTARK ? 20010 : 17010, rp = dmr() ? 62032 : n.kind == YSFK ? 3200 : n.kind == P25K ? 32010 : n.kind == NXDNK ? 14021 : n.kind == DSTARK ? 20011 : 17011; sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); rto = a; a.sin_port = htons(lp); rto.sin_port = htons(rp);
 		rs = socket(AF_INET, SOCK_DGRAM, 0); if (rs >= 0 && bind(rs, (sockaddr*)&a, sizeof a) != 0) { ::close(rs); rs = -1; } if (rs < 0) { printf("### modem: no puedo unir la red\n"); return; }
-		if (n.kind == P25K) { s_p25Id[aux + 1] = p25Net(n); s_p25Tg[aux + 1] = n.tg; } if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { byPre[k] = pre < DEFR && !(all & (1 << k)); s_route[k][pre] = lp; if (all & (1 << k)) s_route[k][DEFR] = lp; }      // all: sin ninguna red sin prefijo, la de la web hace de tal
+		if (n.kind == P25K) { s_p25Id[aux + 1] = p25Net(n); s_p25Tg[aux + 1] = n.tg; s_p25Port[aux + 1] = n.port; } if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { byPre[k] = pre < DEFR && !(all & (1 << k)); s_route[k][pre] = lp; if (all & (1 << k)) s_route[k][DEFR] = lp; }      // all: sin ninguna red sin prefijo, la de la web hace de tal
 	}
 	void rClose() { if (rs < 0) return; if (n.kind == P25K) s_p25Tg[aux + 1] = 0; if (dmr()) for (int k = 0; k < 2; k++) if (sm & (1 << k)) { uint16_t p = ntohs(rport()); for (auto& x : s_route[k]) x.compare_exchange_strong(p, 0), p = ntohs(rport()); s_lastP[k].compare_exchange_strong(p, 0); } ::close(rs); rs = -1; }
 	uint16_t rport() { return htons(62041 + aux); }
